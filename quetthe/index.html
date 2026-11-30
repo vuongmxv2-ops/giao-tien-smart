@@ -2178,10 +2178,10 @@ window.QDA_CODES = [46386, 3994, 13101, 39238, 21662, 31181, 40494, 50418, 65242
     }).join('') + '</ul>';
   }
   function detailHTML(qs) {
-    qs = qs.filter(function (x) { return x.n > 0; });
+    qs = qs.filter(function (x) { return x.n > 0; }).reverse();   // câu vừa hỏi xong nằm trên cùng, mở sẵn
     if (!qs.length) return '';
     var ab = C().absent || {}, base = Array.from(roster.keys());
-    var html = '<div class="panel"><h2>Ai làm đúng, ai làm sai</h2><div class="dets">';
+    var html = '<div class="panel"><h2>Ai làm đúng, ai làm sai <span class="muted" style="font-size:13px; font-weight:500">(câu mới nhất ở trên cùng)</span></h2><div class="dets">';
     qs.forEach(function (x, idx) {
       var q = x.q, all = base.slice();
       Object.keys(q.ans).forEach(function (n) { n = +n; if (all.indexOf(n) < 0) all.push(n); });
@@ -2189,7 +2189,7 @@ window.QDA_CODES = [46386, 3994, 13101, 39238, 21662, 31181, 40494, 50418, 65242
       var gone = base.filter(function (n) { return ab[n] && !q.ans[n]; }).sort(numSort);
       var none = all.filter(function (n) { return !q.ans[n]; });
       var letters = q.mode === 'tf' ? ['A', 'B'] : LET;
-      var open = statOpen[x.i] !== undefined ? statOpen[x.i] : idx === qs.length - 1;
+      var open = statOpen[x.i] !== undefined ? statOpen[x.i] : idx === 0;
       var right = q.correct ? all.filter(function (n) { return q.ans[n] && q.ans[n].l === q.correct; }) : [];
       var wrong = q.correct ? all.filter(function (n) { return q.ans[n] && q.ans[n].l !== q.correct; }) : [];
       var res = q.correct && x.n ? 'Đúng ' + right.length + '/' + x.n + ' (' + Math.round(100 * right.length / x.n) + '%)' : '<span class="muted">chưa chọn đáp án đúng</span>';
