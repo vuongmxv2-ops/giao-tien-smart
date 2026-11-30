@@ -143,7 +143,8 @@ body[data-players="2"] .side{flex-direction:row;align-items:center;justify-conte
 .pstat.on i{background:var(--ok)}
 body.phone>*:not(#phoneUI){display:none!important}
 #phoneUI{position:fixed;inset:0;overflow:auto;padding:14px max(14px,env(safe-area-inset-right,0px)) 24px max(14px,env(safe-area-inset-left,0px));display:grid;gap:12px;align-content:start;background:var(--board-deep)}
-#phoneUI video{width:100%;max-height:62vh;background:#000;border-radius:12px;object-fit:contain}
+#phoneUI #pOut{width:100%;max-height:62vh;background:#000;border-radius:12px;object-fit:contain}
+#pVideo{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #phoneUI .row2{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 #phoneUI .row2 select{width:auto}
 #phoneUI .primary{font-size:20px;padding:10px 24px}
@@ -324,9 +325,11 @@ body.phone>*:not(#phoneUI){display:none!important}
   </div>
   <div class="pstat" id="pStat"><i></i><span id="pStatTxt">Đang kết nối máy chủ…</span></div>
   <video id="pVideo" playsinline muted autoplay></video>
+  <canvas id="pOut" width="960" height="540"></canvas>
   <div class="row2">
     <button type="button" class="primary" id="pStart">Bật camera</button>
     <button type="button" class="ghost" id="pStop" hidden>Tắt camera</button>
+    <button type="button" class="ghost" id="pRot" style="font-weight:700">Xoay hình ↻</button>
     <select id="pCam" aria-label="Chọn camera"><option value="environment">Camera sau</option><option value="user">Camera trước</option></select>
   </div>
   <p class="hint" id="pMsg">Xoay ngang điện thoại, đặt cạnh màn chiếu, camera hướng về phía học sinh, ngang tầm ngực. Giữ trang này mở, màn hình sẽ luôn sáng. Nên dùng chung Wi-Fi với máy tính.</p>
@@ -390,6 +393,24 @@ function phoneMode(room, bi) {
   document.body.classList.add('phone'); document.title = 'Camera điện thoại · Bắt Số';
   $('#phoneUI').hidden = false;
   const pv = $('#pVideo');
+  // Hình được vẽ (đã xoay đúng chiều) lên khung pOut rồi mới gửi đi: điện thoại tắt "tự động xoay" vẫn cho hình đứng thẳng
+  const out = $('#pOut'), octx = out.getContext('2d');
+  const outStream = out.captureStream ? out.captureStream(30) : null;
+  let rot = 0; try { rot = (+localStorage.getItem('batso-rot') || 0) % 360; } catch (e) {}
+  const showRot = () => { $('#pRot').textContent = 'Xoay hình ↻ (' + rot + '°)'; };
+  let drawing = false;
+  function drawOut() {
+    if (!drawing) return;
+    const vw = pv.videoWidth, vh = pv.videoHeight;
+    if (vw && vh && pv.readyState >= 2) {
+      const side = rot === 90 || rot === 270, w = side ? vh : vw, h = side ? vw : vh;
+      if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
+      octx.save(); octx.translate(w / 2, h / 2); octx.rotate(rot * Math.PI / 180);
+      octx.drawImage(pv, -vw / 2, -vh / 2, vw, vh); octx.restore();
+    }
+    if (pv.requestVideoFrameCallback) pv.requestVideoFrameCallback(drawOut); else setTimeout(drawOut, 33);
+  }
+  showRot();
   let client = null, local = null, pc = null, sid = '', wake = null;
   const setStat = (on, txt) => { $('#pStat').classList.toggle('on', on); $('#pStatTxt').textContent = txt; };
   const pub = o => { if (client && client.connected) client.publish(TOPIC + room + '/h', JSON.stringify(o), { qos: 0 }); };
@@ -401,15 +422,17 @@ function phoneMode(room, bi) {
     else if (st === 'connected') setStat(true, 'Đang truyền hình sang máy tính ✓');
     else if (st === 'connecting' || st === 'new') setStat(false, 'Đang nối với máy tính…');
     else setStat(false, 'Chưa thấy máy tính. Trên máy tính: mở Bắt Số, chọn “Camera điện thoại”.');
-    const portrait = local && pv.videoWidth && pv.videoHeight > pv.videoWidth;
+    const portrait = local && pv.videoWidth && out.height > out.width;
     $('#pMsg').classList.toggle('warn', !!portrait);
-    if (portrait) $('#pMsg').textContent = 'Hãy xoay ngang điện thoại để học sinh hiện đủ trên màn chiếu.';
+    $('#pMsg').textContent = portrait ? 'Hình đang dọc. Đặt điện thoại nằm ngang, rồi bấm “Xoay hình” đến khi hình trong khung đứng thẳng.'
+      : 'Đặt điện thoại nằm ngang cạnh màn chiếu, camera hướng về học sinh. Nếu hình trong khung bị nghiêng, bấm “Xoay hình” đến khi đứng thẳng (điện thoại sẽ nhớ cho lần sau). Giữ trang này mở.';
   };
   async function offer() {
     if (!local || !client || !client.connected) return;
     if (pc) { try { pc.close(); } catch (e) {} }
     const my = pc = new RTCPeerConnection({ iceServers: ICE }), id = sid = rid(6);
-    local.getTracks().forEach(t => my.addTrack(t, local));
+    const src = outStream || local;
+    src.getVideoTracks().forEach(t => my.addTrack(t, src));
     my.onconnectionstatechange = () => {
       refresh();
       if (my === pc && my.connectionState === 'failed') setTimeout(() => { if (my === pc) offer(); }, 2000);
@@ -441,7 +464,7 @@ function phoneMode(room, bi) {
   function stop(quiet) {
     if (pc) { try { pc.close(); } catch (e) {} pc = null; }
     if (local) { local.getTracks().forEach(t => t.stop()); local = null; }
-    pv.srcObject = null;
+    pv.srcObject = null; drawing = false;
     if (wake) { try { wake.release(); } catch (e) {} wake = null; }
     $('#pStart').hidden = false; $('#pStop').hidden = true;
     if (!quiet) refresh();
@@ -456,12 +479,18 @@ function phoneMode(room, bi) {
       return;
     }
     pv.srcObject = local; pv.play().catch(() => {});
+    if (!pv.videoWidth) await new Promise(r => { pv.onloadedmetadata = r; setTimeout(r, 2500); });
+    if (!drawing) { drawing = true; drawOut(); }
     $('#pStart').hidden = true; $('#pStop').hidden = false;
     keepAwake(); offer(); refresh();
   }
   $('#pStart').addEventListener('click', start);
   $('#pStop').addEventListener('click', () => { stop(); pub({ t: 'bye' }); });
   $('#pCam').addEventListener('change', () => { if (local) start(); });
+  $('#pRot').addEventListener('click', () => {
+    rot = (rot + 90) % 360; showRot(); refresh();
+    try { localStorage.setItem('batso-rot', String(rot)); } catch (e) {}
+  });
   window.addEventListener('pagehide', () => pub({ t: 'bye' }));
   refresh();
 }
