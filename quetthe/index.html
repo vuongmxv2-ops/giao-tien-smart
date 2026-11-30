@@ -1,0 +1,2718 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quét đáp án</title>
+<style>
+/* Bố cục: bàn điều khiển của giáo viên. Camera lớn bên trái, kết quả trực tiếp bên phải, màu theo đáp án. */
+:root {
+  --bg: #0f1318;
+  --panel: #171d25;
+  --panel-2: #1f2731;
+  --line: #2c3643;
+  --fg: #e9eef5;
+  --muted: #95a3b8;
+  --primary: #a78bfa;
+  --primary-ink: #170f31;
+  --A: #38bdf8;
+  --B: #fbbf24;
+  --C: #34d399;
+  --D: #fb7185;
+  --ok: #34d399;
+  --bad: #fb7185;
+  --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 15px/1.45 var(--font);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+button, select, input, textarea { font: inherit; color: inherit; }
+h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ---------- đầu trang ---------- */
+header.top {
+  display: flex; align-items: center; gap: 16px 20px; flex-wrap: wrap;
+  padding: 10px max(16px, env(safe-area-inset-left, 0px)) 12px max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.brand { display: flex; flex-direction: column; min-width: 0; }
+.brand b { font-size: 17px; letter-spacing: -0.01em; }
+.brand span { font-size: 12.5px; color: var(--muted); }
+/* dạng câu hỏi và đáp án đúng nằm trên thanh đầu trang */
+.hdrq { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+nav.tabs button {
+  background: transparent; border: 1px solid transparent; border-radius: 8px;
+  padding: 8px 14px; cursor: pointer; color: var(--muted); font-weight: 600;
+}
+nav.tabs button:hover { color: var(--fg); background: var(--panel-2); }
+nav.tabs button[aria-selected="true"] { color: var(--fg); background: var(--panel-2); border-color: var(--line); }
+
+main { flex: 1; padding: 16px max(16px, env(safe-area-inset-left, 0px)) 28px max(16px, env(safe-area-inset-right, 0px)); }
+.view[hidden] { display: none; }
+
+/* ---------- nút, ô nhập ---------- */
+.btn {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 14px; cursor: pointer; font-weight: 600; white-space: nowrap;
+}
+.btn:hover { border-color: #3d4a5b; background: #26303c; }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--bad); }
+.btn.sm { padding: 5px 10px; font-size: 13px; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field > label, .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+select, input[type="text"], input[type="number"], textarea {
+  background: #0c1015; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0;
+}
+textarea { width: 100%; resize: vertical; font-family: var(--font); line-height: 1.5; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #0c1015; }
+.seg button { background: transparent; border: 0; padding: 7px 13px; cursor: pointer; color: var(--muted); font-weight: 600; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button:hover { color: var(--fg); }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 -2px 0 var(--primary); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+.panel h2 { font-size: 16px; margin-bottom: 10px; }
+.clsbox { flex-direction: row; align-items: center; gap: 8px; }
+.clsbox label { white-space: nowrap; }
+.clsbox select { min-width: 140px; font-weight: 650; }
+.classbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+/* ---------- màn hình lớp học ---------- */
+.setup { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; max-width: 1180px; margin: 0 auto; }
+.setup .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
+.setup textarea { min-height: 360px; }
+.steps { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+.steps li::marker { color: var(--primary); font-weight: 700; }
+.note { background: var(--panel-2); border-left: 3px solid var(--B); padding: 10px 12px; border-radius: 6px; font-size: 13.5px; }
+.sizes { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
+.sizes th, .sizes td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.sizes th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+
+/* ---------- màn hình quét ---------- */
+.scan { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 16px; align-items: start; }
+.stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--line); }
+.stage video, .stage canvas.ov { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage video { object-fit: fill; background: #000; }
+.stage .idle { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; padding: 20px; background: radial-gradient(ellipse at 50% 40%, #18202a, #0a0d11); }
+.stage .idle p { margin: 0; color: var(--muted); max-width: 46ch; }
+.stage .idle .err { color: var(--bad); font-weight: 600; }
+.stage .badge { position: absolute; top: 10px; left: 10px; background: rgba(10,13,17,.78); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; font-size: 12.5px; display: flex; gap: 8px; align-items: center; }
+.stage .badge.right { left: auto; right: 10px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.dot.off { background: var(--bad); }
+.feed { position: absolute; left: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: calc(100% - 20px); }
+.feed .it { display: flex; align-items: center; gap: 12px; background: rgba(10,13,17,.86); border: 1px solid var(--line); border-radius: 12px; padding: 7px 14px 7px 8px; animation: pop .28s ease-out; }
+.feed .it .nm { font-size: clamp(15px, 1.9vw, 22px); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed .it small { color: var(--muted); font-size: 13px; }
+.feed .it.out { opacity: 0; transition: opacity .5s; }
+@keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.chip {
+  display: inline-grid; place-items: center; min-width: 36px; height: 36px; padding: 0 9px; border-radius: 9px;
+  font-weight: 800; font-size: 18px; color: #0b0f14; background: var(--muted);
+}
+.chip.sm { min-width: 28px; height: 26px; font-size: 14px; border-radius: 7px; padding: 0 6px; }
+.chip.A { background: var(--A); } .chip.B { background: var(--B); } .chip.C { background: var(--C); } .chip.D { background: var(--D); }
+.chip.tf.A { background: var(--ok); } .chip.tf.B { background: var(--bad); }
+.chip.wide { padding: 0 12px; }
+.chip.none { background: transparent; border: 1px dashed var(--line); color: var(--muted); font-weight: 500; }
+
+.camrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 10px; }
+.camrow .field { flex: 1 1 150px; }
+.check { display: inline-flex; gap: 7px; align-items: center; cursor: pointer; color: var(--muted); font-size: 13.5px; padding-bottom: 9px; }
+.check input { accent-color: var(--primary); width: 16px; height: 16px; }
+
+.qbar { margin-bottom: 12px; display: grid; gap: 12px; }
+.qbar .line { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.qchips { display: flex; gap: 6px; flex-wrap: wrap; }
+.qchips button { min-width: 38px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; font-weight: 700; }
+.qchips button[aria-current="true"] { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+.corr { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.corr button { cursor: pointer; border: 2px solid transparent; }
+.corr button[aria-pressed="true"] { border-color: var(--fg); }
+.corr .chip.none { cursor: pointer; }
+
+.side { display: grid; gap: 12px; min-width: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); grid-template-rows: auto auto minmax(0, 1fr); }
+.big { display: flex; align-items: baseline; gap: 10px; }
+.big b { font-size: 34px; line-height: 1; letter-spacing: -0.02em; }
+.dist { display: grid; gap: 8px; margin-top: 10px; }
+.dist .r { display: grid; grid-template-columns: 54px minmax(0, 1fr) 70px; gap: 10px; align-items: center; }
+.dist .bar { height: 18px; border-radius: 5px; background: #0c1015; overflow: hidden; position: relative; }
+.dist .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 5px; transition: width .3s; }
+.dist .r.right .bar { outline: 2px solid var(--fg); outline-offset: 1px; }
+.dist .v { text-align: right; font-size: 13px; color: var(--muted); }
+.dist .v b { color: var(--fg); font-size: 15px; }
+
+.rosterbox { display: flex; flex-direction: column; min-height: 0; }
+.rosterbox .hd { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
+.rows { overflow: auto; display: grid; gap: 4px; align-content: start; min-height: 120px; padding-right: 2px; }
+.st { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 8px; background: var(--panel-2); border: 1px solid transparent; }
+.st .no { color: var(--muted); font-size: 13px; text-align: right; }
+.st .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st.empty { opacity: .62; background: transparent; border-color: var(--line); }
+.st.fresh { animation: flash 1.2s ease-out; }
+.st .mk { font-size: 12px; font-weight: 700; margin-right: 6px; }
+.st .mk.ok { color: var(--ok); } .st .mk.bad { color: var(--bad); }
+.st .act { display: flex; align-items: center; gap: 4px; }
+.st .act .chip { border: 0; cursor: pointer; min-width: 30px; height: 28px; }
+.st .act .chip:hover { filter: brightness(1.15); outline: 2px solid var(--fg); }
+.st .act .undo { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+.st .act .undo:hover { color: var(--bad); background: var(--panel); }
+@keyframes flash { 0% { background: #4a3d78; border-color: var(--primary); } 100% { background: var(--panel-2); border-color: transparent; } }
+
+/* ---------- thống kê ---------- */
+.stats { max-width: 1280px; margin: 0 auto; display: grid; gap: 16px; }
+.kpis { display: flex; gap: 12px; flex-wrap: wrap; }
+.kpi { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; min-width: 150px; }
+.kpi b { display: block; font-size: 26px; letter-spacing: -0.02em; }
+.kpi span { font-size: 12.5px; color: var(--muted); }
+.tblwrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+table.tbl { border-collapse: collapse; width: 100%; font-size: 14px; }
+.tbl th, .tbl td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.tbl thead th { position: sticky; top: 0; background: var(--panel-2); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tbl td.c, .tbl th.c { text-align: center; }
+.tbl tr:last-child td { border-bottom: 0; }
+.mini { display: flex; height: 14px; width: 160px; border-radius: 4px; overflow: hidden; background: #0c1015; }
+.mini i { display: block; height: 100%; }
+.cell { display: inline-grid; place-items: center; min-width: 26px; height: 24px; border-radius: 6px; font-weight: 800; font-size: 13px; color: #0b0f14; padding: 0 5px; }
+.cell.wrong { outline: 2px solid var(--bad); outline-offset: 1px; }
+.cell.none { background: transparent; color: var(--muted); font-weight: 500; }
+.bad-t { color: var(--bad); } .ok-t { color: var(--ok); }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- in thẻ ---------- */
+.printer { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+.printer .opts { display: grid; gap: 14px; }
+.printer .opts .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.preview { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; background: var(--panel-2); border-radius: 10px; padding: 16px; }
+.preview .pc { background: #fff; border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.4); line-height: 0; }
+.preview svg { display: block; width: min(300px, 70vw); height: auto; }
+#printRoot { display: none; }
+
+/* ---------- bảng tên trên màn hình chính ---------- */
+.board { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 320px; max-height: calc(100vh - 340px); }
+.board:fullscreen { background: var(--bg); border: 0; border-radius: 0; padding: 28px; max-height: none; height: 100%; }
+.bhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bhead .bt { font-size: 24px; font-weight: 750; letter-spacing: -0.01em; margin-right: 10px; }
+.bprog { margin-left: auto; display: flex; align-items: baseline; gap: 8px; color: var(--muted); }
+.bprog b { font-size: 34px; color: var(--fg); line-height: 1; }
+.lockb { background: #3a2a0c; color: var(--B); border: 1px solid #6b4d12; border-radius: 999px; padding: 3px 12px; font-size: 13px; font-weight: 650; }
+.banner { display: flex; flex-direction: column; gap: 8px; }
+.bn { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; background: rgba(52, 211, 153, .16); border: 2px solid var(--ok); border-radius: 14px; padding: 10px 20px; animation: pop .3s ease-out; transition: opacity .6s; }
+.bn.out { opacity: 0; }
+.bn .ck { font-size: calc(clamp(26px, 3.4vw, 44px) * 0.667); color: var(--ok); font-weight: 800; line-height: 1; }
+.bn .bnn { font-size: calc(clamp(26px, 3.6vw, 48px) * 0.667); font-weight: 780; letter-spacing: -0.01em; color: #eafff4; }
+.bn .bnt { font-size: calc(clamp(18px, 2.2vw, 28px) * 0.667); font-weight: 650; color: var(--ok); }
+.tiles { --g: 0; display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; overflow: auto; flex: 1; min-height: 150px; padding: 2px; }
+.tile { border: 0; border-radius: 12px; padding: .5em .95em; color: #fff; font: inherit; font-weight: 700; line-height: 1.2; text-align: left; cursor: pointer; }
+.tile.pend {
+  font-size: calc(clamp(16px, 1.7vw, 22px) * 0.667 * (1 + var(--g) * var(--k, 1.5)));
+  background: rgb(calc(120 + 120 * var(--g)) calc(32 - 12 * var(--g)) calc(40 - 10 * var(--g)));
+  box-shadow: 0 0 calc(var(--g) * 24px) rgba(239, 68, 68, .6);
+}
+.tile.done { font-size: calc(clamp(14px, 1.3vw, 17px) * 0.667); font-weight: 600; background: rgba(52, 211, 153, .12); border: 1px solid rgba(52, 211, 153, .5); color: #c4f5dc; cursor: default; }
+.tile.done small { display: block; color: var(--ok); font-size: .8em; font-weight: 650; }
+.tile.abs { font-size: 13px; font-weight: 500; background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.alldone { flex-basis: 100%; font-size: calc(clamp(22px, 2.6vw, 34px) * 0.667); font-weight: 750; color: var(--ok); padding: 6px 2px; }
+.bhint { margin: 0; font-size: 13px; color: var(--muted); }
+.campanel { margin-top: 12px; display: grid; gap: 10px; }
+.camtop { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.camstat { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.camtop .check { padding-bottom: 0; }
+.campanel p { margin: 0; font-size: 13.5px; }
+.campanel .err { color: var(--bad); font-weight: 650; }
+.stage.cam-off { position: fixed; left: -10000px; top: 0; width: 320px; height: 180px; aspect-ratio: auto; pointer-events: none; }
+.peek { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.peek .muted { font-size: 12.5px; }
+
+/* ---------- thống kê: ai làm đúng, ai làm sai ---------- */
+.dets { display: grid; gap: 10px; }
+details.qd { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+details.qd > summary { cursor: pointer; padding: 11px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; list-style-position: inside; font-weight: 650; }
+details.qd > summary .sm-res { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.qd .body { padding: 4px 14px 14px; display: grid; gap: 12px; }
+.qd .setcorr { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.qd .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; }
+.qd .col { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; border-top: 3px solid var(--muted); }
+.qd .col.ok { border-top-color: var(--ok); } .qd .col.bad { border-top-color: var(--bad); }
+.qd .col h3 { font-size: 14px; display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.qd .col h3 b { margin-left: auto; font-size: 18px; }
+.nl { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; max-height: 340px; overflow: auto; }
+.nl li { display: flex; gap: 8px; align-items: center; font-size: 14px; min-width: 0; }
+.nl .no { color: var(--muted); width: 24px; text-align: right; flex: none; font-size: 12.5px; }
+.nl .nn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- điện thoại làm camera ---------- */
+.phbox { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.phbox .qr { background: #fff; padding: 8px; border-radius: 8px; line-height: 0; }
+.phbox .qr svg { width: 190px; height: 190px; display: block; }
+.phbox .ptxt { flex: 1 1 260px; display: grid; gap: 8px; font-size: 13.5px; min-width: 0; }
+.phbox .ptxt a { color: var(--primary); word-break: break-all; }
+.phbox .code { font: 700 20px var(--mono); letter-spacing: .12em; }
+body.phone > *:not(#phoneUI) { display: none !important; }
+#phoneUI { padding: 12px; display: grid; gap: 10px; max-width: 900px; width: 100%; margin: 0 auto; }
+#phoneUI .stage { aspect-ratio: 3 / 4; }
+#phoneUI .pconn { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+#phoneUI .pbig { font-size: 18px; font-weight: 700; min-height: 1.4em; }
+#phoneUI .prow { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+#phoneUI .prow .field { flex: 1 1 130px; }
+#phoneUI .err { color: var(--bad); font-weight: 650; }
+
+@media (max-width: 1080px) {
+  .scan { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; max-height: none; grid-template-rows: none; }
+  .rows { max-height: 420px; }
+  .setup, .printer { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feed .it, .st.fresh { animation: none; }
+  .dist .bar i { transition: none; }
+}
+
+@media print {
+  html, body { background: #fff !important; }
+  body > *:not(#printRoot) { display: none !important; }
+  #printRoot { display: block !important; }
+  @page { size: A4 portrait; margin: 0; }
+  .sheet { width: 210mm; height: 297mm; position: relative; page-break-after: always; break-after: page; overflow: hidden; background: #fff; }
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+  .sheet .card { position: absolute; line-height: 0; }
+  .sheet .card svg { display: block; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>Quét đáp án</b><span class="num">Trắc nghiệm giơ thẻ</span></div>
+  <div class="field clsbox"><label for="classSel">Lớp</label><select id="classSel" aria-label="Chọn lớp đang dùng"></select></div>
+  <div class="hdrq" id="hdrQ" hidden>
+    <span class="lbl">Dạng</span>
+    <div class="seg" role="group" aria-label="Dạng câu hỏi">
+      <button type="button" id="modeAbcd" aria-pressed="true">A B C D</button>
+      <button type="button" id="modeTf" aria-pressed="false">Đúng / Sai</button>
+    </div>
+    <span class="lbl" style="margin-left:6px">Đáp án đúng</span>
+    <div class="corr" id="corr"></div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Các màn hình">
+    <button role="tab" data-view="setup" aria-selected="true">1. Lớp học</button>
+    <button role="tab" data-view="scan" aria-selected="false">2. Quét đáp án</button>
+    <button role="tab" data-view="stats" aria-selected="false">3. Thống kê</button>
+    <button role="tab" data-view="print" aria-selected="false">In thẻ</button>
+  </nav>
+</header>
+
+<main>
+
+<!-- ============ 1. LỚP HỌC ============ -->
+<section id="v-setup" class="view setup">
+  <div class="panel">
+    <h2>Các lớp</h2>
+    <div class="classbar">
+      <div class="qchips" id="classChips" role="group" aria-label="Chọn lớp"></div>
+      <button class="btn sm" id="btnAddClass" type="button">Thêm lớp</button>
+      <label class="btn sm primary" for="fileRoster" style="cursor:pointer">Nạp file Excel / CSV</label>
+      <input id="fileRoster" type="file" accept=".xls,.xlsx,.csv,.txt,text/plain,text/csv" hidden>
+    </div>
+    <p class="note" id="importMsg" hidden style="margin:10px 0 0"></p>
+    <h2 style="margin-top:18px">Danh sách của lớp đang chọn</h2>
+    <div class="row">
+      <div class="field" style="flex:1 1 200px"><label for="className">Tên lớp</label><input id="className" type="text" placeholder="Ví dụ: 6A1" autocomplete="off"></div>
+      <button class="btn" id="btnSample" type="button">Dùng danh sách mẫu</button>
+      <button class="btn danger" id="btnDelClass" type="button">Xóa lớp này</button>
+    </div>
+    <div class="field">
+      <label for="rosterText">Mỗi dòng một em. Thẻ của em đứng ở dòng nào thì mang số đó</label>
+      <textarea id="rosterText" spellcheck="false" aria-describedby="rosterInfo"></textarea>
+    </div>
+    <p id="rosterInfo" class="muted num" style="margin:8px 0 0"></p>
+    <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap">
+      <button class="btn primary" id="btnToScan" type="button">Sang màn hình quét</button>
+      <button class="btn" id="btnToPrint" type="button">In thẻ cho học sinh</button>
+    </div>
+  </div>
+
+  <div style="display:grid; gap:16px; align-content:start">
+    <div class="panel">
+      <h2>Cách dùng trong giờ học</h2>
+      <ol class="steps">
+        <li>Bấm “Nạp file Excel / CSV” để đưa danh sách vào. File .xls, .xlsx, .csv đều được. Mỗi trang tính (sheet) là một lớp, cột “Stt” là số thẻ của em.</li>
+        <li>In thẻ (mục “In thẻ”), phát mỗi em đúng thẻ mang số của em. Cùng một bộ thẻ dùng được cho mọi lớp.</li>
+        <li>Ở màn hình quét, bấm “Dùng điện thoại làm camera”, rồi lấy điện thoại quét mã QR hiện ra và bấm “Bật camera” trên điện thoại. Không cần dây, chỉ cần cả hai máy có Internet. Vẫn có thể bấm “Bật camera máy tính” để dùng camera của máy như cũ.</li>
+        <li>Đọc câu hỏi. Học sinh giơ thẻ sao cho <b>chữ của đáp án chọn nằm ở cạnh trên</b>.</li>
+        <li>Tên em chưa giơ thẻ hiện màu đỏ và to dần. Khi nhận được, tên chuyển sang xanh “đã nhận” (không hiện đáp án, không hiện hình các em). Em nào đã trả lời thì không nhận thêm. Em nào không quét được, thầy cô bấm A, B, C, D (hoặc Đúng, Sai) cạnh tên em ở danh sách bên phải. Bấm “Câu tiếp theo” để sang câu mới, cuối giờ bấm “Kết thúc & thống kê”.</li>
+      </ol>
+      <p class="note" style="margin:14px 0 0">Thẻ giống nhau cho cả hai dạng câu hỏi. Câu Đúng/Sai: giơ <b>A = Đúng</b> hoặc <b>B = Sai</b>.</p>
+    </div>
+    <div class="panel">
+      <h2>Khoảng cách đọc được</h2>
+      <p class="muted" style="margin:0">Mã trên thẻ cần rộng ít nhất khoảng 40 điểm ảnh trong khung hình. Đã thử bằng ảnh mô phỏng: đọc đúng toàn bộ từ cỡ này trở lên, kể cả khi thẻ nghiêng 35° hoặc ảnh mờ nhẹ.</p>
+      <table class="sizes">
+        <thead><tr><th>Camera</th><th>Thẻ 2 / tờ A4<br>(mã 9 cm)</th><th>Thẻ 1 / tờ A4<br>(mã 13 cm)</th></tr></thead>
+        <tbody>
+          <tr><td>Webcam 720p</td><td class="num">tới khoảng 2 m</td><td class="num">tới khoảng 3 m</td></tr>
+          <tr><td>Webcam 1080p</td><td class="num">tới khoảng 3 m</td><td class="num">tới khoảng 4,5 m</td></tr>
+        </tbody>
+      </table>
+      <p class="muted" style="margin:8px 0 0; font-size:13px">Số trên là ước tính cho ống kính góc rộng thông thường. Lớp đông hoặc xa thì đặt camera ở giữa lớp, hoặc chia các dãy bàn quét lần lượt.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. QUÉT ============ -->
+<section id="v-scan" class="view" hidden>
+  <div class="scan">
+    <div>
+      <div class="panel qbar">
+        <div class="line">
+          <span class="lbl">Câu hỏi</span>
+          <div class="qchips" id="qchips"></div>
+          <button class="btn sm" id="btnAddQ" type="button">Câu tiếp theo</button>
+        </div>
+        <div class="line">
+          <button class="btn" id="btnLock" type="button">Dừng nhận đáp án</button>
+          <button class="btn danger" id="btnClear" type="button">Xóa kết quả câu này</button>
+          <span style="flex:1"></span>
+          <button class="btn primary" id="btnFinish" type="button">Kết thúc &amp; thống kê</button>
+        </div>
+        <p class="muted" id="qMsg" style="margin:0; min-height:1.4em; font-size:13.5px"></p>
+      </div>
+
+      <div class="board" id="board">
+        <div class="bhead">
+          <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap"><b class="bt" id="bTitle">Câu 1</b><span class="muted" id="bSub"></span><span class="lockb" id="lockTxt" hidden>Đã dừng nhận đáp án</span></div>
+          <div class="bprog"><b class="num" id="bCount">0 / 0</b><span>đã nhận</span></div>
+          <button class="btn sm" id="btnFull" type="button">Toàn màn hình</button>
+        </div>
+        <div class="banner" id="banner" aria-live="polite"></div>
+        <div class="tiles" id="tiles"></div>
+        <p class="bhint" id="bHint">Bấm vào tên em vắng mặt để bỏ khỏi danh sách chờ. Phím N: sang câu tiếp theo.</p>
+      </div>
+
+      <div class="panel campanel">
+        <div class="camtop">
+          <div class="camstat"><span class="dot off" id="dotState"></span><span id="statTxt" class="num">Camera chưa bật</span></div>
+          <button class="btn primary" id="btnPhone" type="button">Dùng điện thoại làm camera</button>
+          <button class="btn danger" id="btnPhoneStop" type="button" hidden>Ngắt điện thoại</button>
+          <button class="btn" id="btnCam" type="button">Bật camera máy tính</button>
+          <label class="check"><input type="checkbox" id="chkPreview"> Hiện hình camera (chỉ để căn chỉnh, đừng chiếu cho lớp xem)</label>
+        </div>
+        <p class="muted" id="idleMsg">Dùng điện thoại: không cần dây, điện thoại và máy tính chỉ cần có mạng Internet (Wi-Fi hoặc 4G).</p>
+        <div id="phPanel" hidden>
+          <div class="phbox" id="phBox"><div class="qr" id="phQr"></div><div class="ptxt" id="phTxt"></div></div>
+          <p class="muted" id="phLive" hidden style="margin:0">Điện thoại đã kết nối. Mã QR được ẩn đi để học sinh không quét được; nếu điện thoại mất kết nối, mã sẽ hiện lại.</p>
+        </div>
+        <div class="stage cam-off" id="stage">
+          <video id="video" playsinline muted></video>
+          <canvas class="ov" id="overlay"></canvas>
+        </div>
+      </div>
+
+      <div class="camrow">
+        <div class="field"><label for="camSel">Camera</label><select id="camSel"><option value="">Camera mặc định</option></select></div>
+        <div class="field" style="flex:0 1 190px"><label for="resSel">Độ nét khi quét</label>
+          <select id="resSel">
+            <option value="960">Nhanh (960 px)</option>
+            <option value="1280" selected>Cân bằng (1280 px)</option>
+            <option value="1920">Xa, chính xác (1920 px)</option>
+          </select></div>
+        <div class="field" id="zoomWrap" style="flex:0 1 160px" hidden><label for="zoom">Thu phóng</label><input id="zoom" type="range" min="1" max="2" step="0.1" value="1"></div>
+        <label class="check"><input type="checkbox" id="chkSound" checked> Âm báo</label>
+        <button class="btn" id="btnCamStop" type="button" hidden>Tắt camera</button>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="panel">
+        <div class="big"><b class="num" id="cntAns">0</b><span class="muted num" id="cntOf">/ 0 em đã nhận</span></div>
+        <div class="peek"><button class="btn sm" id="btnPeek" type="button">Hiện đáp án các em chọn</button><span class="muted">Chỉ thầy cô xem, đừng chiếu cho lớp.</span></div>
+        <div class="dist" id="dist" hidden></div>
+        <p class="muted num" id="scoreLine" style="margin:10px 0 0; min-height:1.4em"></p>
+      </div>
+      <div class="panel rosterbox" style="min-height:0">
+        <div class="hd">
+          <h2 style="margin:0">Từng học sinh</h2>
+          <div class="seg" role="group" aria-label="Sắp xếp">
+            <button type="button" id="sortNo" aria-pressed="true">Theo số</button>
+            <button type="button" id="sortNew" aria-pressed="false">Mới nhất</button>
+            <button type="button" id="sortMiss" aria-pressed="false">Chưa trả lời</button>
+          </div>
+        </div>
+        <div class="rows" id="rows"></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 3. THỐNG KÊ ============ -->
+<section id="v-stats" class="view" hidden>
+  <div class="stats" id="statsRoot"></div>
+</section>
+
+<!-- ============ IN THẺ ============ -->
+<section id="v-print" class="view" hidden>
+  <div class="printer">
+    <div class="panel opts">
+      <h2>In thẻ học sinh</h2>
+      <div class="field">
+        <span class="lbl">Cỡ thẻ</span>
+        <div class="seg" role="group" aria-label="Cỡ thẻ" style="width:fit-content">
+          <button type="button" id="sz2" aria-pressed="true">2 thẻ / tờ A4</button>
+          <button type="button" id="sz1" aria-pressed="false">1 thẻ / tờ A4</button>
+        </div>
+        <span class="muted" id="szHint" style="font-size:13px">Thẻ vuông 14,5 cm, mã 9,3 cm. Hợp lớp nhỏ, camera gần.</span>
+      </div>
+      <div class="two">
+        <div class="field"><label for="pFrom">Từ thẻ số</label><input id="pFrom" type="number" min="1" max="99" value="1"></div>
+        <div class="field"><label for="pTo">Đến thẻ số</label><input id="pTo" type="number" min="1" max="99" value="40"></div>
+      </div>
+      <label class="check" style="padding:0"><input type="checkbox" id="pNames" checked> In kèm tên học sinh (chữ nhỏ ở góc)</label>
+      <button class="btn primary" id="btnPrint" type="button">In (hoặc lưu thành PDF)</button>
+      <p class="muted" style="margin:0; font-size:13px">Khi in, chọn “Tỷ lệ 100%” hoặc “Kích thước thực” và tắt “Đầu trang và chân trang”. In trên giấy trắng, mực đen; nên in trên giấy dày hoặc dán lên bìa cứng. Cắt theo nét đứt.</p>
+      <div class="note">Giữ thẻ phẳng, không che mã bằng tay. Chữ nào ở cạnh trên là đáp án em chọn.</div>
+    </div>
+    <div>
+      <div class="preview" id="preview"></div>
+      <p class="muted" style="font-size:13px">Xem trước hai thẻ đầu tiên trong khoảng đã chọn.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<div id="printRoot" aria-hidden="true"></div>
+
+<!-- ============ CHẾ ĐỘ ĐIỆN THOẠI (mở bằng mã QR trên máy tính) ============ -->
+<div id="phoneUI" hidden>
+  <div class="brand"><b>Điện thoại quét thẻ</b><span>Gửi kết quả sang máy tính của thầy cô</span></div>
+  <div class="panel" style="display:grid; gap:6px; padding:12px">
+    <div class="pconn"><span class="dot off" id="pDot"></span><span id="pConn">Đang kết nối máy chủ…</span></div>
+    <div class="pbig num" id="pInfo"></div>
+  </div>
+  <div class="stage" id="pWrap">
+    <video id="pVideo" playsinline muted autoplay></video>
+    <canvas class="ov" id="pOv"></canvas>
+    <div class="idle" id="pIdle"><p>Bấm “Bật camera”, chọn “Cho phép” khi điện thoại hỏi quyền camera.</p></div>
+  </div>
+  <div class="prow">
+    <button class="btn primary" id="pStart" type="button">Bật camera</button>
+    <button class="btn" id="pStop" type="button" hidden>Tắt camera</button>
+    <div class="field"><label for="pCam">Camera</label><select id="pCam"><option value="">Camera sau</option><option value="user">Camera trước</option></select></div>
+    <div class="field"><label for="pRes">Độ nét</label>
+      <select id="pRes">
+        <option value="960">Nhanh (960 px)</option>
+        <option value="1280" selected>Cân bằng (1280 px)</option>
+        <option value="1920">Xa, chính xác (1920 px)</option>
+      </select></div>
+    <div class="field" id="pZoomWrap" hidden><label for="pZoom">Thu phóng</label><input id="pZoom" type="range" min="1" max="2" step="0.1" value="1"></div>
+  </div>
+  <p class="muted" id="pMsg" style="margin:0; font-size:13.5px">Đặt điện thoại ở chỗ cao (giá đỡ, kệ), camera sau hướng về phía lớp. Giữ trang này mở, màn hình sẽ luôn sáng. Điện thoại chỉ gửi số thẻ và đáp án, không gửi hình ảnh.</p>
+</div>
+
+<script>
+/* Bộ nhận diện thẻ mã 4x4 (kiểu ArUco), viết thuần JavaScript, chạy offline.
+ *
+ * Cách làm: ngưỡng thích nghi -> tìm vùng đen liên thông -> bao lồi -> xấp xỉ tứ giác
+ * -> lấy mẫu lưới 6x6 qua phép biến đổi phối cảnh -> đối chiếu bảng mã (cho phép sai 1 bit).
+ *
+ * Kết quả mỗi thẻ: id, góc theo thứ tự (trái-trên, phải-trên, phải-dưới, trái-dưới của thẻ gốc),
+ * và đáp án = cạnh nào của thẻ đang hướng lên trên (A trên, B phải, C dưới, D trái).
+ */
+(function (root) {
+  'use strict';
+
+  var LETTERS = ['A', 'B', 'C', 'D'];
+
+  function rotCW(bits) { // bits: mảng 16, lưới 4x4 theo hàng; xoay 90 độ theo chiều kim đồng hồ
+    var out = new Array(16);
+    for (var r = 0; r < 4; r++) {
+      for (var c = 0; c < 4; c++) {
+        out[r * 4 + c] = bits[(3 - c) * 4 + r];
+      }
+    }
+    return out;
+  }
+  function pack(bits) {
+    var v = 0;
+    for (var i = 0; i < 16; i++) v = (v << 1) | bits[i];
+    return v;
+  }
+  function unpack(code) {
+    var b = new Array(16);
+    for (var i = 0; i < 16; i++) b[i] = (code >> (15 - i)) & 1;
+    return b;
+  }
+
+  /* Bảng tra: mã đọc được -> {id, k, d}. Gồm 4 phép xoay và sai 1 bit. Bỏ các mã bị trùng. */
+  function buildLookup(codes, ids) {
+    var map = new Map();
+    var bad = new Set();
+    function put(code, id, k, d) {
+      var cur = map.get(code);
+      if (cur) {
+        if (cur.id !== id || cur.k !== k) {
+          if (cur.d >= d) { bad.add(code); }
+          if (cur.d > d) { map.set(code, { id: id, k: k, d: d }); bad.delete(code); }
+        }
+        return;
+      }
+      map.set(code, { id: id, k: k, d: d });
+    }
+    ids.forEach(function (id) {
+      var g = unpack(codes[id]);
+      for (var k = 0; k < 4; k++) {
+        var c = pack(g);
+        put(c, id, k, 0);
+        for (var b = 0; b < 16; b++) put(c ^ (1 << b), id, k, 1);
+        g = rotCW(g);
+      }
+    });
+    bad.forEach(function (c) { map.delete(c); });
+    return map;
+  }
+
+  function homography(p) { // ô vuông đơn vị -> tứ giác p[0..3]
+    var x0 = p[0].x, y0 = p[0].y, x1 = p[1].x, y1 = p[1].y;
+    var x2 = p[2].x, y2 = p[2].y, x3 = p[3].x, y3 = p[3].y;
+    var dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+    var dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+    var a, b, c, d, e, f, g, h;
+    if (Math.abs(dx3) < 1e-9 && Math.abs(dy3) < 1e-9) {
+      a = x1 - x0; b = x3 - x0; c = x0; d = y1 - y0; e = y3 - y0; f = y0; g = 0; h = 0;
+    } else {
+      var den = dx1 * dy2 - dx2 * dy1;
+      if (Math.abs(den) < 1e-9) return null;
+      g = (dx3 * dy2 - dx2 * dy3) / den;
+      h = (dx1 * dy3 - dx3 * dy1) / den;
+      a = x1 - x0 + g * x1; b = x3 - x0 + h * x3; c = x0;
+      d = y1 - y0 + g * y1; e = y3 - y0 + h * y3; f = y0;
+    }
+    return function (u, v) {
+      var w = g * u + h * v + 1;
+      return [(a * u + b * v + c) / w, (d * u + e * v + f) / w];
+    };
+  }
+
+  function convexHull(pts) { // pts đã được sắp theo x rồi y
+    if (pts.length < 3) return pts.slice();
+    function cross(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+    var lower = [], i;
+    for (i = 0; i < pts.length; i++) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pts[i]) <= 0) lower.pop();
+      lower.push(pts[i]);
+    }
+    var upper = [];
+    for (i = pts.length - 1; i >= 0; i--) {
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pts[i]) <= 0) upper.pop();
+      upper.push(pts[i]);
+    }
+    lower.pop(); upper.pop();
+    return lower.concat(upper);
+  }
+
+  function polyArea(p) {
+    var s = 0;
+    for (var i = 0; i < p.length; i++) {
+      var a = p[i], b = p[(i + 1) % p.length];
+      s += a.x * b.y - b.x * a.y;
+    }
+    return s / 2;
+  }
+
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+  /* Tìm 4 đỉnh của tứ giác lồi gần đúng nhất với bao lồi. */
+  function fitQuad(hull) {
+    var n = hull.length, i;
+    if (n < 4) return null;
+    var cx = 0, cy = 0;
+    for (i = 0; i < n; i++) { cx += hull[i].x; cy += hull[i].y; }
+    cx /= n; cy /= n;
+    var i0 = 0, best = -1;
+    for (i = 0; i < n; i++) {
+      var d = (hull[i].x - cx) * (hull[i].x - cx) + (hull[i].y - cy) * (hull[i].y - cy);
+      if (d > best) { best = d; i0 = i; }
+    }
+    var i2 = 0; best = -1;
+    for (i = 0; i < n; i++) {
+      var d2 = (hull[i].x - hull[i0].x) * (hull[i].x - hull[i0].x) + (hull[i].y - hull[i0].y) * (hull[i].y - hull[i0].y);
+      if (d2 > best) { best = d2; i2 = i; }
+    }
+    var p0 = hull[i0], p2 = hull[i2];
+    var lx = p2.x - p0.x, ly = p2.y - p0.y;
+    var i1 = -1, i3 = -1, b1 = 0, b3 = 0;
+    for (i = 0; i < n; i++) {
+      var s = lx * (hull[i].y - p0.y) - ly * (hull[i].x - p0.x);
+      if (s > b1) { b1 = s; i1 = i; }
+      if (-s > b3) { b3 = -s; i3 = i; }
+    }
+    if (i1 < 0 || i3 < 0) return null;
+    // sắp theo thứ tự đi vòng quanh bao lồi
+    var idx = [i0, i1, i2, i3].sort(function (a, b) { return a - b; });
+    return idx.map(function (k) { return hull[k]; });
+  }
+
+  function median(arr) {
+    var a = arr.slice().sort(function (x, y) { return x - y; });
+    return a[a.length >> 1];
+  }
+
+  function createDetector(codes, ids, options) {
+    var o = options || {};
+    var winRadius = o.winRadius || 12;      // nửa cửa sổ ngưỡng thích nghi (điểm ảnh)
+    var offsetC = o.offsetC || 9;           // độ lệch so với trung bình cục bộ
+    var minSide = o.minSide || 22;          // cạnh nhỏ nhất của thẻ (điểm ảnh)
+    var maxCand = o.maxCandidates || 80;
+    var lookup = buildLookup(codes, ids);
+
+    var cap = { w: 0, h: 0, gray: null, integ: null, bin: null, labels: null, parent: null };
+
+    function ensure(w, h) {
+      if (cap.w === w && cap.h === h) return;
+      cap.w = w; cap.h = h;
+      cap.gray = new Uint8Array(w * h);
+      cap.integ = new Uint32Array((w + 1) * (h + 1));
+      cap.bin = new Uint8Array(w * h);
+      cap.labels = new Int32Array(w * h);
+      cap.parent = new Int32Array((w * h >> 1) + 4);
+    }
+
+    function toGray(img) {
+      var d = img.data, g = cap.gray, n = img.width * img.height;
+      for (var i = 0, j = 0; i < n; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+    }
+
+    function threshold(w, h) {
+      var g = cap.gray, I = cap.integ, W = w + 1, bin = cap.bin, x, y;
+      for (x = 0; x <= w; x++) I[x] = 0;
+      for (y = 1; y <= h; y++) {
+        var row = 0;
+        I[y * W] = 0;
+        for (x = 1; x <= w; x++) {
+          row += g[(y - 1) * w + (x - 1)];
+          I[y * W + x] = I[(y - 1) * W + x] + row;
+        }
+      }
+      var r = winRadius;
+      for (y = 0; y < h; y++) {
+        var y0 = y - r < 0 ? 0 : y - r, y1 = y + r + 1 > h ? h : y + r + 1;
+        for (x = 0; x < w; x++) {
+          var x0 = x - r < 0 ? 0 : x - r, x1 = x + r + 1 > w ? w : x + r + 1;
+          var sum = I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0];
+          var cnt = (x1 - x0) * (y1 - y0);
+          bin[y * w + x] = (g[y * w + x] * cnt < sum - offsetC * cnt) ? 1 : 0;
+        }
+      }
+    }
+
+    function find(p, a) {
+      while (p[a] !== a) { p[a] = p[p[a]]; a = p[a]; }
+      return a;
+    }
+
+    function label(w, h) {
+      var bin = cap.bin, lab = cap.labels, par = cap.parent;
+      var next = 1, x, y, i;
+      par[0] = 0;
+      lab.fill(0);
+      for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+          i = y * w + x;
+          if (!bin[i]) continue;
+          var a = x > 0 ? lab[i - 1] : 0;
+          var b = y > 0 ? (x > 0 ? lab[i - w - 1] : 0) : 0;
+          var c = y > 0 ? lab[i - w] : 0;
+          var d = (y > 0 && x < w - 1) ? lab[i - w + 1] : 0;
+          var m = 0;
+          if (a) m = a;
+          if (b && (!m || b < m)) m = b;
+          if (c && (!m || c < m)) m = c;
+          if (d && (!m || d < m)) m = d;
+          if (!m) {
+            if (next >= par.length) continue;
+            par[next] = next; lab[i] = next; next++;
+          } else {
+            lab[i] = m;
+            if (a && a !== m) { var ra = find(par, a), rm = find(par, m); if (ra !== rm) { if (ra < rm) par[rm] = ra; else par[ra] = rm; } }
+            if (b && b !== m) { var rb = find(par, b), rm2 = find(par, m); if (rb !== rm2) { if (rb < rm2) par[rm2] = rb; else par[rb] = rm2; } }
+            if (c && c !== m) { var rc = find(par, c), rm3 = find(par, m); if (rc !== rm3) { if (rc < rm3) par[rm3] = rc; else par[rc] = rm3; } }
+            if (d && d !== m) { var rd = find(par, d), rm4 = find(par, m); if (rd !== rm4) { if (rd < rm4) par[rm4] = rd; else par[rd] = rm4; } }
+          }
+        }
+      }
+      var n = next;
+      var minX = new Int32Array(n).fill(1 << 30), maxX = new Int32Array(n).fill(-1);
+      var minY = new Int32Array(n).fill(1 << 30), maxY = new Int32Array(n).fill(-1);
+      var area = new Int32Array(n);
+      for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+          i = y * w + x;
+          var l = lab[i];
+          if (!l) continue;
+          var r = find(par, l);
+          lab[i] = r;
+          area[r]++;
+          if (x < minX[r]) minX[r] = x;
+          if (x > maxX[r]) maxX[r] = x;
+          if (y < minY[r]) minY[r] = y;
+          if (y > maxY[r]) maxY[r] = y;
+        }
+      }
+      return { n: n, minX: minX, maxX: maxX, minY: minY, maxY: maxY, area: area };
+    }
+
+    function sampleGray(w, h, x, y) {
+      var xi = Math.round(x), yi = Math.round(y);
+      if (xi < 0 || yi < 0 || xi >= w || yi >= h) return null;
+      return cap.gray[yi * w + xi];
+    }
+
+    function cellMean(map, w, h, u, v, du) {
+      var s = 0, n = 0;
+      for (var a = -1; a <= 1; a++) {
+        for (var b = -1; b <= 1; b++) {
+          var p = map(u + a * du, v + b * du);
+          var g = sampleGray(w, h, p[0], p[1]);
+          if (g === null) return null;
+          s += g; n++;
+        }
+      }
+      return s / n;
+    }
+
+    /* Thử đọc một tứ giác (4 đỉnh theo chiều kim đồng hồ). Trả về kết quả hoặc null. */
+    function decode(quad, w, h) {
+      var map = homography(quad);
+      if (!map) return null;
+      var du = 0.16 / 6;
+      var cells = [], r, c, v;
+      for (r = 0; r < 6; r++) {
+        for (c = 0; c < 6; c++) {
+          v = cellMean(map, w, h, (c + 0.5) / 6, (r + 0.5) / 6, du);
+          if (v === null) return null;
+          cells.push(v);
+        }
+      }
+      var border = [], inner = [];
+      for (r = 0; r < 6; r++) {
+        for (c = 0; c < 6; c++) {
+          if (r === 0 || r === 5 || c === 0 || c === 5) border.push(cells[r * 6 + c]);
+          else inner.push(cells[r * 6 + c]);
+        }
+      }
+      var marg = [], t;
+      for (t = 0; t < 6; t++) {
+        var q = (t + 0.5) / 6;
+        var m1 = map(q, -0.5 / 6), m2 = map(q, 1 + 0.5 / 6), m3 = map(-0.5 / 6, q), m4 = map(1 + 0.5 / 6, q);
+        [m1, m2, m3, m4].forEach(function (m) {
+          var g = sampleGray(w, h, m[0], m[1]);
+          if (g !== null) marg.push(g);
+        });
+      }
+      if (marg.length < 12) return null;
+      var dark = median(border), light = median(marg);
+      if (light - dark < 35) return null;
+      var thr = (dark + light) / 2;
+      var badBorder = 0;
+      for (var i = 0; i < border.length; i++) if (border[i] > thr) badBorder++;
+      if (badBorder > 2) return null;
+      var bits = inner.map(function (x) { return x > thr ? 1 : 0; });
+      var hit = lookup.get(pack(bits));
+      if (!hit) return null;
+      return { id: hit.id, k: hit.k, d: hit.d, badBorder: badBorder, contrast: light - dark };
+    }
+
+    function answerFrom(quad, k) {
+      // thẻ gốc: trái-trên = quad[k], rồi theo chiều kim đồng hồ
+      var tl = quad[k], tr = quad[(k + 1) % 4], br = quad[(k + 2) % 4], bl = quad[(k + 3) % 4];
+      var cx = (tl.x + tr.x + br.x + bl.x) / 4, cy = (tl.y + tr.y + br.y + bl.y) / 4;
+      var edges = [[tl, tr], [tr, br], [br, bl], [bl, tl]]; // trên, phải, dưới, trái của thẻ gốc
+      var best = -1, bestDev = 999, devs = [];
+      for (var i = 0; i < 4; i++) {
+        var mx = (edges[i][0].x + edges[i][1].x) / 2 - cx;
+        var my = (edges[i][0].y + edges[i][1].y) / 2 - cy;
+        // góc lệch so với hướng thẳng đứng hướng lên (0, -1)
+        var dev = Math.abs(Math.atan2(mx, -my)) * 180 / Math.PI;
+        devs.push(dev);
+        if (dev < bestDev) { bestDev = dev; best = i; }
+      }
+      return { index: best, letter: LETTERS[best], dev: bestDev,
+        corners: [tl, tr, br, bl], center: { x: cx, y: cy } };
+    }
+
+    function detect(img) {
+      var w = img.width, h = img.height;
+      ensure(w, h);
+      toGray(img);
+      threshold(w, h);
+      var L = label(w, h);
+      var cands = [];
+      var maxSide = 0.95 * Math.min(w, h);
+      for (var l = 1; l < L.n; l++) {
+        if (L.area[l] === 0) continue;
+        var bw = L.maxX[l] - L.minX[l] + 1, bh = L.maxY[l] - L.minY[l] + 1;
+        if (bw < minSide || bh < minSide || bw > maxSide || bh > maxSide) continue;
+        var ratio = bw > bh ? bw / bh : bh / bw;
+        if (ratio > 2.2) continue;
+        if (L.area[l] < 0.06 * bw * bh) continue;
+        cands.push(l);
+      }
+      cands.sort(function (a, b) { return L.area[b] - L.area[a]; });
+      if (cands.length > maxCand) cands.length = maxCand;
+
+      var found = {};
+      var lab = cap.labels;
+      for (var ci = 0; ci < cands.length; ci++) {
+        var lb = cands[ci];
+        var pts = [];
+        for (var y = L.minY[lb]; y <= L.maxY[lb]; y++) {
+          var x0 = -1, x1 = -1, base = y * w;
+          for (var x = L.minX[lb]; x <= L.maxX[lb]; x++) { if (lab[base + x] === lb) { x0 = x; break; } }
+          if (x0 < 0) continue;
+          for (var xx = L.maxX[lb]; xx >= x0; xx--) { if (lab[base + xx] === lb) { x1 = xx; break; } }
+          pts.push({ x: x0, y: y });
+          if (x1 !== x0) pts.push({ x: x1 + 1, y: y });
+          pts.push({ x: x0, y: y + 1 });
+          pts.push({ x: x1 + 1, y: y + 1 });
+        }
+        pts.sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+        var hull = convexHull(pts);
+        var hullArea = Math.abs(polyArea(hull));
+        if (hullArea < minSide * minSide * 0.8) continue;
+        var quad = fitQuad(hull);
+        if (!quad) continue;
+        var qa = polyArea(quad);
+        if (Math.abs(qa) / hullArea < 0.9) continue;
+        if (qa < 0) quad = [quad[0], quad[3], quad[2], quad[1]]; // đảm bảo chiều kim đồng hồ
+        // các cạnh không quá chênh lệch
+        var s = [dist(quad[0], quad[1]), dist(quad[1], quad[2]), dist(quad[2], quad[3]), dist(quad[3], quad[0])];
+        var smin = Math.min.apply(null, s), smax = Math.max.apply(null, s);
+        if (smin < minSide || smax / smin > 2.6) continue;
+        var res = null, startShift = 0;
+        res = decode(quad, w, h);
+        if (!res) continue;
+        var ans = answerFrom(quad, res.k);
+        var item = {
+          id: res.id, letter: ans.letter, index: ans.index, dev: ans.dev,
+          corners: ans.corners, center: ans.center, size: Math.sqrt(hullArea),
+          hamming: res.d, contrast: res.contrast
+        };
+        if (!found[item.id] || found[item.id].size < item.size) found[item.id] = item;
+      }
+      return Object.keys(found).map(function (k) { return found[k]; });
+    }
+
+    return { detect: detect, lookup: lookup };
+  }
+
+  var api = { createDetector: createDetector, LETTERS: LETTERS, rotCW: rotCW, pack: pack, unpack: unpack };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ArucoLite = api;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+<script>
+/* Đọc danh sách lớp từ file Excel cũ (.xls), Excel mới (.xlsx) và .csv/.txt. Chạy offline.
+ * Kết quả: danh sách lớp, mỗi lớp gồm các học sinh {no: số thẻ, name: họ tên}.
+ */
+(function (root) {
+  'use strict';
+
+  function u16(b, p) { return b[p] | (b[p + 1] << 8); }
+  function u32(b, p) { return (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0; }
+  function f64(b, p) { return new DataView(b.buffer, b.byteOffset + p, 8).getFloat64(0, true); }
+
+  /* ---------- .xls: bộ chứa CFB ---------- */
+  function readCFB(b) {
+    var sig = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1], i, j;
+    for (i = 0; i < 8; i++) if (b[i] !== sig[i]) return null;
+    var ss = 1 << u16(b, 30), mss = 1 << u16(b, 32);
+    var dirStart = u32(b, 48), cutoff = u32(b, 56), miniFatStart = u32(b, 60), difatStart = u32(b, 68), nDifat = u32(b, 72);
+    function off(s) { return (s + 1) * ss; }
+    var fatSecs = [], v;
+    for (i = 0; i < 109; i++) { v = u32(b, 76 + 4 * i); if (v < 0xFFFFFFFA) fatSecs.push(v); }
+    var ds = difatStart;
+    for (var n = 0; n < nDifat && ds < 0xFFFFFFFA; n++) {
+      var o = off(ds);
+      for (j = 0; j < ss / 4 - 1; j++) { v = u32(b, o + 4 * j); if (v < 0xFFFFFFFA) fatSecs.push(v); }
+      ds = u32(b, o + ss - 4);
+    }
+    var fat = [];
+    fatSecs.forEach(function (s) { var o2 = off(s); for (var k = 0; k < ss / 4; k++) fat.push(u32(b, o2 + 4 * k)); });
+    function chain(start) {
+      var out = [], s = start, g = 0;
+      while (s < 0xFFFFFFFA && g++ < 1e6) { out.push(s); s = fat[s]; if (s === undefined) break; }
+      return out;
+    }
+    function readSectors(start) {
+      var secs = chain(start), out = new Uint8Array(secs.length * ss);
+      secs.forEach(function (s, k) { out.set(b.subarray(off(s), off(s) + ss), k * ss); });
+      return out;
+    }
+    var dir = readSectors(dirStart), entries = [];
+    for (i = 0; i < dir.length / 128; i++) {
+      var d0 = i * 128, nl = u16(dir, d0 + 64), name = '';
+      for (var k2 = 0; k2 < (nl / 2) - 1; k2++) name += String.fromCharCode(u16(dir, d0 + 2 * k2));
+      entries.push({ name: name, type: dir[d0 + 66], start: u32(dir, d0 + 116), size: u32(dir, d0 + 120) });
+    }
+    var root0 = entries[0], mini = null, miniFat = null;
+    function ensureMini() {
+      if (mini) return;
+      mini = readSectors(root0.start);
+      var mf = readSectors(miniFatStart);
+      miniFat = [];
+      for (var q = 0; q < mf.length / 4; q++) miniFat.push(u32(mf, 4 * q));
+    }
+    function stream(name) {
+      var e = null;
+      for (var q = 0; q < entries.length; q++) if (entries[q].type === 2 && entries[q].name === name) { e = entries[q]; break; }
+      if (!e) return null;
+      if (e.size < cutoff) {
+        ensureMini();
+        var out = new Uint8Array(e.size), s = e.start, pos = 0, g = 0;
+        while (s < 0xFFFFFFFA && pos < e.size && g++ < 1e6) {
+          var o3 = s * mss, nn = Math.min(mss, e.size - pos);
+          out.set(mini.subarray(o3, o3 + nn), pos); pos += nn; s = miniFat[s];
+        }
+        return out;
+      }
+      return readSectors(e.start).subarray(0, e.size);
+    }
+    return { stream: stream };
+  }
+
+  /* ---------- .xls: các bản ghi BIFF8 ---------- */
+  function readStr(b, p, cch, wide) {
+    var s = '';
+    if (wide) for (var i = 0; i < cch; i++) s += String.fromCharCode(u16(b, p + 2 * i));
+    else for (var j = 0; j < cch; j++) s += String.fromCharCode(b[p + j]);
+    return s;
+  }
+  function parseSST(chunks, unique) {
+    var ci = 0, p = 0, cur = chunks[0], out = [];
+    function adv() { while (p >= cur.length && ci < chunks.length - 1) { ci++; cur = chunks[ci]; p = 0; } }
+    function u8() { adv(); return cur[p++]; }
+    function r16() { var a = u8(), c = u8(); return a | (c << 8); }
+    function r32() { var a = r16(), c = r16(); return (a | (c << 16)) >>> 0; }
+    function skip(n) {
+      while (n > 0) {
+        if (p >= cur.length) { if (ci >= chunks.length - 1) return; ci++; cur = chunks[ci]; p = 0; }
+        var t = Math.min(n, cur.length - p); p += t; n -= t;
+      }
+    }
+    for (var k = 0; k < unique; k++) {
+      if (ci >= chunks.length - 1 && p >= cur.length) break;
+      var cch = r16(), fl = u8();
+      var rich = (fl & 8) ? r16() : 0, ext = (fl & 4) ? r32() : 0;
+      var wide = fl & 1, remain = cch, s = '';
+      while (remain > 0) {
+        if (p >= cur.length) {
+          if (ci >= chunks.length - 1) break;
+          ci++; cur = chunks[ci]; p = 0; wide = cur[p++] & 1;
+        }
+        var per = wide ? 2 : 1, avail = Math.floor((cur.length - p) / per), take = Math.min(avail, remain);
+        for (var i = 0; i < take; i++) { s += String.fromCharCode(wide ? (cur[p] | (cur[p + 1] << 8)) : cur[p]); p += per; }
+        remain -= take;
+        if (take === 0 && p < cur.length) { p = cur.length; }
+      }
+      skip(rich * 4 + ext);
+      out.push(s);
+    }
+    return out;
+  }
+  function rk(v) {
+    var x;
+    if (v & 2) x = (v | 0) >> 2;
+    else {
+      var buf = new DataView(new ArrayBuffer(8));
+      buf.setUint32(4, (v & 0xFFFFFFFC) >>> 0, true);
+      x = buf.getFloat64(0, true);
+    }
+    return (v & 1) ? x / 100 : x;
+  }
+  function parseXLS(bytes) {
+    var cfb = readCFB(bytes);
+    if (!cfb) throw new Error('Không phải file Excel hợp lệ.');
+    var wb = cfb.stream('Workbook') || cfb.stream('Book');
+    if (!wb) throw new Error('Không tìm thấy dữ liệu bảng tính trong file.');
+    var n = wb.length, p = 0, depth = 0, sheets = [], sstChunks = null, sstUnique = 0, inSST = false;
+    while (p + 4 <= n) {
+      var t = u16(wb, p), l = u16(wb, p + 2), d = p + 4;
+      if (t === 0x002F) throw new Error('File Excel đang đặt mật khẩu. Hãy mở bằng Excel, bỏ mật khẩu rồi lưu lại.');
+      if (t !== 0x003C) inSST = false;
+      if (t === 0x0809) {
+        depth++;
+        if (depth === 1 && u16(wb, d) !== 0x0600) throw new Error('File Excel quá cũ (Excel 5.0). Hãy mở bằng Excel rồi lưu lại thành .xlsx.');
+      } else if (t === 0x000A) { depth--; if (depth <= 0) break; }
+      else if (t === 0x00FC) { sstUnique = u32(wb, d + 4); sstChunks = [wb.subarray(d + 8, d + l)]; inSST = true; }
+      else if (t === 0x003C && inSST) { sstChunks.push(wb.subarray(d, d + l)); }
+      else if (t === 0x0085) {
+        var cch = wb[d + 6], fl = wb[d + 7];
+        sheets.push({ off: u32(wb, d), vis: wb[d + 4], typ: wb[d + 5], name: readStr(wb, d + 8, cch, fl & 1) });
+      }
+      p = d + l;
+    }
+    var sst = sstChunks ? parseSST(sstChunks, sstUnique) : [];
+    var result = [];
+    sheets.forEach(function (sh) {
+      if (sh.typ !== 0 || sh.vis !== 0) return;
+      var rows = [], depth2 = 0, lastF = null;
+      function setCell(r, c, v) { (rows[r] || (rows[r] = []))[c] = v; }
+      var q = sh.off;
+      while (q + 4 <= n) {
+        var tt = u16(wb, q), ll = u16(wb, q + 2), dd = q + 4;
+        if (tt === 0x0809) depth2++;
+        else if (tt === 0x000A) { depth2--; if (depth2 <= 0) break; }
+        else if (depth2 === 1) {
+          if (tt === 0x00FD) setCell(u16(wb, dd), u16(wb, dd + 2), sst[u32(wb, dd + 6)]);
+          else if (tt === 0x0203) setCell(u16(wb, dd), u16(wb, dd + 2), f64(wb, dd + 6));
+          else if (tt === 0x027E) setCell(u16(wb, dd), u16(wb, dd + 2), rk(u32(wb, dd + 6)));
+          else if (tt === 0x00BD) {
+            var row = u16(wb, dd), first = u16(wb, dd + 2), last = u16(wb, dd + ll - 2);
+            for (var i = 0; i <= last - first; i++) setCell(row, first + i, rk(u32(wb, dd + 4 + i * 6 + 2)));
+          } else if (tt === 0x0204) {
+            var c2 = u16(wb, dd + 6), f2 = wb[dd + 8];
+            setCell(u16(wb, dd), u16(wb, dd + 2), readStr(wb, dd + 9, c2, f2 & 1));
+          } else if (tt === 0x0006) {
+            if (wb[dd + 12] === 0xFF && wb[dd + 13] === 0xFF) { lastF = wb[dd + 6] === 0 ? [u16(wb, dd), u16(wb, dd + 2)] : null; }
+            else { setCell(u16(wb, dd), u16(wb, dd + 2), f64(wb, dd + 6)); lastF = null; }
+          } else if (tt === 0x0207 && lastF) {
+            var c3 = u16(wb, dd), f3 = wb[dd + 2];
+            setCell(lastF[0], lastF[1], readStr(wb, dd + 3, c3, f3 & 1)); lastF = null;
+          }
+        }
+        q = dd + ll;
+      }
+      result.push({ name: sh.name, rows: rows });
+    });
+    return result;
+  }
+
+  /* ---------- .xlsx ---------- */
+  function decodeXml(s) {
+    return s.replace(/&(#x?[0-9a-fA-F]+|amp|lt|gt|quot|apos);/g, function (m, e) {
+      if (e === 'amp') return '&'; if (e === 'lt') return '<'; if (e === 'gt') return '>'; if (e === 'quot') return '"'; if (e === 'apos') return "'";
+      return e[1] === 'x' ? String.fromCodePoint(parseInt(e.slice(2), 16)) : String.fromCodePoint(parseInt(e.slice(1), 10));
+    });
+  }
+  function attr(tag, name) {
+    var m = new RegExp('(?:^|\\s)' + name + '="([^"]*)"').exec(tag);
+    return m ? decodeXml(m[1]) : null;
+  }
+  async function inflate(u8) {
+    var ds = new DecompressionStream('deflate-raw');
+    var out = new Response(new Blob([u8]).stream().pipeThrough(ds));
+    return new Uint8Array(await out.arrayBuffer());
+  }
+  async function unzip(b) {
+    var i = b.length - 22, found = -1;
+    for (; i >= Math.max(0, b.length - 65557); i--) if (u32(b, i) === 0x06054b50) { found = i; break; }
+    if (found < 0) throw new Error('File .xlsx không hợp lệ.');
+    var count = u16(b, found + 10), p = u32(b, found + 16), files = {};
+    for (var k = 0; k < count; k++) {
+      if (u32(b, p) !== 0x02014b50) break;
+      var method = u16(b, p + 10), csize = u32(b, p + 20), nlen = u16(b, p + 28), xlen = u16(b, p + 30), clen = u16(b, p + 32), lho = u32(b, p + 42);
+      var name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nlen));
+      files[name] = { method: method, csize: csize, lho: lho };
+      p += 46 + nlen + xlen + clen;
+    }
+    return {
+      names: Object.keys(files),
+      read: async function (name) {
+        var f = files[name]; if (!f) return null;
+        var o = f.lho, nl = u16(b, o + 26), xl = u16(b, o + 28), start = o + 30 + nl + xl;
+        var data = b.subarray(start, start + f.csize);
+        var u8 = f.method === 0 ? data : await inflate(data);
+        return new TextDecoder('utf-8').decode(u8);
+      }
+    };
+  }
+  function colIndex(ref) {
+    var m = /^([A-Z]+)/.exec(ref), c = 0;
+    for (var i = 0; i < m[1].length; i++) c = c * 26 + (m[1].charCodeAt(i) - 64);
+    return c - 1;
+  }
+  async function parseXLSX(bytes) {
+    var z = await unzip(bytes);
+    var wbx = await z.read('xl/workbook.xml');
+    if (!wbx) throw new Error('File .xlsx không đọc được.');
+    var rels = (await z.read('xl/_rels/workbook.xml.rels')) || '', relMap = {};
+    (rels.match(/<Relationship\b[^>]*>/g) || []).forEach(function (t) { relMap[attr(t, 'Id')] = attr(t, 'Target'); });
+    var sstx = await z.read('xl/sharedStrings.xml'), sst = [];
+    if (sstx) {
+      (sstx.match(/<si\b[\s\S]*?<\/si>/g) || []).forEach(function (si) {
+        si = si.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
+        var s = '';
+        (si.match(/<t\b[^>]*>[\s\S]*?<\/t>/g) || []).forEach(function (t) { s += decodeXml(t.replace(/^<t\b[^>]*>/, '').replace(/<\/t>$/, '')); });
+        sst.push(s);
+      });
+    }
+    var out = [], tags = wbx.match(/<sheet\b[^>]*>/g) || [];
+    for (var k = 0; k < tags.length; k++) {
+      var name = attr(tags[k], 'name'), rid = attr(tags[k], 'r:id'), state = attr(tags[k], 'state');
+      if (state && state !== 'visible') continue;
+      var target = relMap[rid] || ('worksheets/sheet' + (k + 1) + '.xml');
+      target = target.charAt(0) === '/' ? target.slice(1) : 'xl/' + target;
+      var xml = await z.read(target); if (!xml) continue;
+      var rows = [];
+      var re = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, m;
+      while ((m = re.exec(xml))) {
+        var ref = attr(m[1], 'r'), t = attr(m[1], 't'), inner = m[2] || '';
+        if (!ref) continue;
+        var rn = parseInt(/\d+/.exec(ref)[0], 10) - 1, cn = colIndex(ref), val = null;
+        var v = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(inner);
+        if (t === 's' && v) val = sst[parseInt(v[1], 10)];
+        else if (t === 'inlineStr') { var s2 = ''; (inner.match(/<t\b[^>]*>[\s\S]*?<\/t>/g) || []).forEach(function (x) { s2 += decodeXml(x.replace(/^<t\b[^>]*>/, '').replace(/<\/t>$/, '')); }); val = s2; }
+        else if (t === 'str' && v) val = decodeXml(v[1]);
+        else if (v && (t === null || t === 'n')) val = parseFloat(v[1]);
+        if (val === null || val === undefined || val === '') continue;
+        (rows[rn] || (rows[rn] = []))[cn] = val;
+      }
+      out.push({ name: name, rows: rows });
+    }
+    return out;
+  }
+
+  /* ---------- .csv / .txt ---------- */
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, '');
+    var first = text.split(/\r?\n/).slice(0, 5).join('\n');
+    var cand = [',', ';', '\t'], delim = ',', best = -1;
+    cand.forEach(function (c) { var k = first.split(c).length - 1; if (k > best) { best = k; delim = c; } });
+    var rows = [], row = [], field = '', inq = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (inq) {
+        if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inq = false; }
+        else field += ch;
+      } else if (ch === '"') inq = true;
+      else if (ch === delim) { row.push(field); field = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); field = ''; rows.push(row); row = [];
+      } else field += ch;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    return rows.map(function (r) { return r.map(function (x) { var t = x.trim(); return t === '' ? undefined : (/^\d+(\.\d+)?$/.test(t) ? parseFloat(t) : t); }); });
+  }
+
+  /* ---------- bảng -> học sinh ---------- */
+  function norm(s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd')
+      .toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function cellText(v) { return v == null ? '' : String(v).replace(/\s+/g, ' ').trim(); }
+  function findHeader(rows) {
+    for (var r = 0; r < Math.min(rows.length, 25); r++) {
+      var row = rows[r] || [], cols = {};
+      for (var c = 0; c < row.length; c++) {
+        var k = norm(row[c]);
+        if (!k) continue;
+        if (k === 'stt' || k === 'tt' || k === 'so tt' || k === 'so the' || k === 'so thu tu') cols.stt = c;
+        else if (k === 'ho dem' || k === 'ho va ten dem' || k === 'ho') cols.ho = c;
+        else if (k === 'ten') cols.ten = c;
+        else if (k === 'ho ten' || k === 'ho va ten' || k === 'ten hoc sinh' || k === 'hoc sinh') cols.full = c;
+        else if (k === 'lop') cols.lop = c;
+      }
+      if (cols.full !== undefined || cols.ten !== undefined) return { row: r, cols: cols };
+    }
+    return null;
+  }
+  function toNo(v) {
+    if (typeof v === 'number' && isFinite(v) && v === Math.floor(v)) return v;
+    if (typeof v === 'string' && /^\d{1,3}$/.test(v.trim())) return parseInt(v, 10);
+    return null;
+  }
+  function tableToClasses(sheet) {
+    var rows = sheet.rows || [], h = findHeader(rows), items = [], title = null, i, c;
+    var limit = h ? h.row : Math.min(rows.length, 5);
+    for (i = 0; i < limit; i++) {
+      var rr = rows[i] || [];
+      for (c = 0; c < rr.length; c++) {
+        var m = /lớp\s*([A-Za-z0-9._\-\/]+)/i.exec(cellText(rr[c]));
+        if (m && !title) title = m[1];
+      }
+    }
+    var sheetName = cellText(sheet.name);
+    var generic = !sheetName || /^(sheet|trang tính|trang tinh)\s*\d*$/i.test(sheetName);
+    var defName = !generic ? sheetName : title;
+    var seq = 0;
+    function add(clsName, no, name) {
+      clsName = clsName || defName || null;
+      var key = clsName || '';
+      var it = null;
+      for (var q = 0; q < items.length; q++) if ((items[q].name || '') === key) { it = items[q]; break; }
+      if (!it) { it = { name: clsName, students: [] }; items.push(it); }
+      it.students.push({ no: no, name: name });
+    }
+    if (h) {
+      for (i = h.row + 1; i < rows.length; i++) {
+        var row = rows[i] || [], name;
+        if (h.cols.full !== undefined) name = cellText(row[h.cols.full]);
+        else name = (cellText(h.cols.ho !== undefined ? row[h.cols.ho] : '') + ' ' + cellText(row[h.cols.ten])).trim();
+        if (!name) continue;
+        seq++;
+        var no = h.cols.stt !== undefined ? toNo(row[h.cols.stt]) : null;
+        add(h.cols.lop !== undefined ? cellText(row[h.cols.lop]) : null, no === null ? seq : no, name);
+      }
+    } else {
+      for (i = 0; i < rows.length; i++) {
+        var r2 = (rows[i] || []).filter(function (x) { return x !== undefined && x !== null && x !== ''; });
+        if (!r2.length) continue;
+        var n0 = r2.length > 1 ? toNo(r2[0]) : null;
+        var rest = (n0 !== null ? r2.slice(1) : r2).map(cellText).join(' ').trim();
+        if (!rest || /^danh sách/i.test(rest)) continue;
+        seq++;
+        add(null, n0 === null ? seq : n0, rest);
+      }
+    }
+    return items;
+  }
+
+  async function readFile(buffer, filename) {
+    var bytes = new Uint8Array(buffer), lower = String(filename || '').toLowerCase(), sheets;
+    var isOle = bytes[0] === 0xD0 && bytes[1] === 0xCF, isZip = bytes[0] === 0x50 && bytes[1] === 0x4B;
+    if (isOle) sheets = parseXLS(bytes);
+    else if (isZip) sheets = await parseXLSX(bytes);
+    else if (/\.(csv|txt|tsv)$/.test(lower)) sheets = [{ name: '', rows: parseCSV(new TextDecoder('utf-8').decode(bytes)) }];
+    else throw new Error('Định dạng file này chưa được hỗ trợ. Hãy dùng file .xls, .xlsx, .csv hoặc .txt.');
+    var classes = [];
+    sheets.forEach(function (sh) {
+      tableToClasses(sh).forEach(function (it) {
+        if (!it.students.length) return;
+        var existing = null;
+        for (var q = 0; q < classes.length; q++) if ((classes[q].name || '') === (it.name || '')) { existing = classes[q]; break; }
+        if (existing) existing.students = existing.students.concat(it.students); else classes.push(it);
+      });
+    });
+    return classes;
+  }
+
+  var api = { readFile: readFile, parseXLS: parseXLS, parseXLSX: parseXLSX, parseCSV: parseCSV, tableToClasses: tableToClasses };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.TableImport = api;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+<script>
+window.QDA_CODES = [46386, 3994, 13101, 39238, 21662, 31181, 40494, 50418, 65242, 53078, 63889, 4519, 3767, 10767, 9393, 9790, 18021, 26112, 27742, 30383, 34443, 45099, 52437, 56706, 65095, 38001, 44260, 42324, 8483, 13423, 17429, 22450, 40655, 61643, 2222, 2345, 6261, 1279, 3574, 7258, 5912, 10792, 12940, 14514, 9448, 12011, 11583, 19300, 20526, 20499, 20884, 21864, 23873, 24471, 26625, 26727, 24868, 25065, 27410, 28645, 26591, 32283, 32928, 33604, 35746, 37754, 33900, 34090, 34204, 40073, 40865, 47996, 48132, 46683, 49096, 47019, 51743, 51554, 55640, 54229, 52376, 51104, 50487, 59741, 63781, 64443, 60970, 63309, 13685, 35501, 30231, 2767, 1611, 11713, 18904, 17396, 20278, 20435, 27108, 28871];
+</script>
+<script>
+(function () {
+  'use strict';
+
+  /* ================= tiện ích ================= */
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var LET = ['A', 'B', 'C', 'D'];
+  var CODES = window.QDA_CODES;
+  var IDS = []; for (var i0 = 1; i0 < 100; i0++) IDS.push(i0);
+  var detector = window.ArucoLite.createDetector(CODES, IDS, {});
+  var MAX_TILT = 32;           // lệch tối đa so với thẳng đứng (độ) để chấp nhận đáp án
+  var NEED_FIRST = 3;          // số khung hình ổn định để ghi nhận lần đầu
+  var NEED_CHANGE = 6;         // số khung hình ổn định để đổi đáp án
+  var KEY = 'quet-dap-an.v2';
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function labelOf(mode, l) { return mode === 'tf' ? (l === 'A' ? 'Đúng' : l === 'B' ? 'Sai' : l) : l; }
+  function chipHTML(mode, l, cls) {
+    if (!l) return '<span class="chip none ' + (cls || '') + '">–</span>';
+    var wide = (mode === 'tf') ? ' wide' : '';
+    return '<span class="chip ' + l + (mode === 'tf' ? ' tf' : '') + wide + ' ' + (cls || '') + '">' + labelOf(mode, l) + '</span>';
+  }
+  function cssVar(l, mode) {
+    if (mode === 'tf') return l === 'A' ? 'var(--ok)' : 'var(--bad)';
+    return 'var(--' + l + ')';
+  }
+  function colorOf(l, mode) {
+    var map = mode === 'tf' ? { A: '#34d399', B: '#fb7185' } : { A: '#38bdf8', B: '#fbbf24', C: '#34d399', D: '#fb7185' };
+    return map[l] || '#95a3b8';
+  }
+
+  /* ================= điện thoại làm camera =================
+     Điện thoại tự quét thẻ, rồi gửi sang máy tính qua máy chủ MQTT công cộng (cần Internet, không cần dây).
+     Chỉ gửi số thẻ + đáp án; không gửi hình ảnh, không gửi tên học sinh. */
+  var WEB_URL = 'https://vuongmxv2-ops.github.io/giao-tien-smart/quetthe/';   // trang trên mạng để điện thoại mở
+  var TOPIC = 'quet-the-gts/v1/';
+  var BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+  var LIB_MQTT = ['https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js', 'https://unpkg.com/mqtt@5/dist/mqtt.min.js'];
+  var LIB_QR = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js', 'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'];
+  var ST_TXT = { ok: 'đang đọc…', done: 'đã nhận ✓', tilt: 'nghiêng quá', hold: 'hạ thẻ rồi giơ lại', invalid: 'chỉ Đúng/Sai', unknown: 'không có trong danh sách' };
+  var PQ = new URLSearchParams(location.search);
+  var PHONE_CODE = (PQ.get('dt') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+
+  function loadScript(srcs) {
+    return new Promise(function (res, rej) {
+      var i = 0;
+      function next() {
+        if (i >= srcs.length) { rej(new Error('Không tải được thư viện')); return; }
+        var s = document.createElement('script'); s.src = srcs[i++];
+        s.onload = res; s.onerror = function () { s.remove(); next(); };
+        document.head.appendChild(s);
+      }
+      next();
+    });
+  }
+  function rid(n) { var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = ''; for (var i = 0; i < n; i++) s += A[Math.random() * A.length | 0]; return s; }
+  async function mqConnect(bi, sub, onMsg) {
+    if (!window.mqtt) await loadScript(LIB_MQTT);
+    return new Promise(function (res, rej) {
+      var c = window.mqtt.connect(BROKERS[bi], { connectTimeout: 7000, reconnectPeriod: 2000, clean: true, clientId: 'qt' + Math.random().toString(36).slice(2, 10) });
+      var ok = false;
+      var to = setTimeout(function () { if (!ok) { c.end(true); rej(new Error('timeout')); } }, 8000);
+      c.on('connect', function () { c.subscribe(sub, { qos: 0 }); if (!ok) { ok = true; clearTimeout(to); res(c); } });
+      c.on('message', function (t, b) { try { onMsg(JSON.parse(new TextDecoder().decode(b))); } catch (e) { /* bỏ qua */ } });
+      c.on('error', function () {});
+    });
+  }
+
+  if (PHONE_CODE) { phoneMode(PHONE_CODE, +PQ.get('b') || 0); return; }
+
+  function phoneMode(code, bi) {
+    if (!BROKERS[bi]) bi = 0;
+    document.body.classList.add('phone');
+    document.title = 'Điện thoại quét thẻ';
+    $('#phoneUI').hidden = false;
+    var pv = $('#pVideo'), pov = $('#pOv'), pctx = pov.getContext('2d');
+    var pcap = document.createElement('canvas'), pcc = pcap.getContext('2d', { willReadFrequently: true });
+    var pid = '';
+    try { pid = localStorage.getItem('quet-dap-an.pid') || ''; if (!pid) { pid = rid(8); localStorage.setItem('quet-dap-an.pid', pid); } } catch (e) { pid = rid(8); }
+    var client = null, stream = null, running = false, lastVT = -1, procMs = 0, wake = null;
+    var lastPub = 0, lastS = -1e9, stat = {}, info = null, dets = [];
+    var fpsN = 0, fpsT = performance.now(), fps = 0;
+
+    function pmsg(t, bad) { $('#pMsg').innerHTML = bad ? '<span class="err">' + esc(t) + '</span>' : esc(t); }
+    function pub(o) {
+      if (!client || !client.connected) return;
+      o.p = pid;
+      client.publish(TOPIC + code + '/d', JSON.stringify(o), { qos: 0 });
+      lastPub = performance.now();
+    }
+    function setConn() {
+      var on = client && client.connected, pc = on && performance.now() - lastS < 3500;
+      $('#pDot').classList.toggle('off', !pc);
+      $('#pConn').textContent = !client ? 'Đang kết nối máy chủ…' : !on ? 'Mất mạng, đang nối lại…' :
+        pc ? 'Đã nối với máy tính (mã ' + code + ')' : 'Chưa thấy máy tính. Trên máy tính: màn hình quét → “Dùng điện thoại làm camera”.';
+      $('#pInfo').textContent = pc && info ? 'Câu ' + info.q + ' · ' + info.c + ' / ' + info.t + ' em đã nhận' + (info.l ? ' · đã dừng nhận' : '') : '';
+    }
+    mqConnect(bi, TOPIC + code + '/s', function (m) {
+      if (!m || !m.s) return;
+      lastS = performance.now(); info = m; stat = {};
+      m.s.forEach(function (a) { stat[a[0]] = a[1]; });
+      setConn();
+    }).then(function (c) {
+      client = c; c.on('close', setConn); c.on('connect', setConn); setConn(); pub({ h: 1, cam: running ? 1 : 0 });
+    }).catch(function () {
+      $('#pConn').innerHTML = '<span class="err">Không kết nối được máy chủ. Kiểm tra mạng Internet (Wi-Fi hoặc 4G) rồi tải lại trang.</span>';
+    });
+    setInterval(function () { setConn(); if (performance.now() - lastPub > 1200) pub({ h: 1, cam: running ? 1 : 0 }); }, 1000);
+
+    async function listCams() {
+      try {
+        var devs = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) { return d.kind === 'videoinput' && d.label; });
+        var sel = $('#pCam'), keep = sel.value;
+        sel.innerHTML = '<option value="">Camera sau</option><option value="user">Camera trước</option>' + devs.map(function (d) {
+          return '<option value="' + esc(d.deviceId) + '">' + esc(d.label) + '</option>';
+        }).join('');
+        sel.value = keep;
+      } catch (e) { /* bỏ qua */ }
+    }
+    function keepAwake() {
+      try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(function (w) { wake = w; w.addEventListener('release', function () { wake = null; }); }).catch(function () {}); } catch (e) { /* bỏ qua */ }
+    }
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && running) keepAwake(); });
+
+    async function start() {
+      stop();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { pmsg('Trình duyệt này không cho dùng camera. Hãy mở trang bằng Chrome (Android) hoặc Safari (iPhone).', true); return; }
+      var w = +$('#pRes').value, sel = $('#pCam').value;
+      var v = { width: { ideal: w }, height: { ideal: Math.round(w * 9 / 16) }, frameRate: { ideal: 30 } };
+      if (!sel) v.facingMode = { ideal: 'environment' }; else if (sel === 'user') v.facingMode = 'user'; else v.deviceId = { exact: sel };
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); }
+      catch (e) {
+        pmsg(e && e.name === 'NotAllowedError' ? 'Chưa được cấp quyền camera. Cho phép camera cho trang này (biểu tượng ổ khóa cạnh địa chỉ) rồi bấm lại.' :
+          'Không bật được camera' + (e && e.name ? ' (' + e.name + ')' : '') + '. Thử chọn camera khác.', true);
+        return;
+      }
+      pv.srcObject = stream;
+      try { await pv.play(); } catch (e) { /* bỏ qua */ }
+      if (!pv.videoWidth) await new Promise(function (r) { pv.onloadedmetadata = r; setTimeout(r, 2500); });
+      $('#pIdle').hidden = true; $('#pStart').hidden = true; $('#pStop').hidden = false;
+      pmsg('Đang quét. Hướng camera về phía lớp; khung xanh “đã nhận ✓” là máy tính đã ghi nhận em đó.');
+      var track = stream.getVideoTracks()[0], caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (caps.zoom) {
+        var z = $('#pZoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1;
+        z.value = track.getSettings().zoom || caps.zoom.min; $('#pZoomWrap').hidden = false;
+      } else $('#pZoomWrap').hidden = true;
+      keepAwake(); listCams();
+      running = true; lastVT = -1; pub({ h: 1, cam: 1 });
+      requestAnimationFrame(loop);
+    }
+    function stop() {
+      running = false;
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+      pv.srcObject = null; dets = [];
+      pctx.clearRect(0, 0, pov.width, pov.height);
+      if (wake) { try { wake.release(); } catch (e) { /* bỏ qua */ } wake = null; }
+      $('#pIdle').hidden = false; $('#pStart').hidden = false; $('#pStop').hidden = true;
+    }
+    function draw(w, h) {
+      pctx.clearRect(0, 0, w, h);
+      var live = performance.now() - lastS < 3500, fs = Math.max(14, Math.round(Math.max(w, h) / 42));
+      pctx.textBaseline = 'middle';
+      dets.forEach(function (d) {
+        var st = live ? stat[d.id] : '', c = d.corners;
+        var col = st === 'done' ? '#34d399' : st === 'ok' ? '#a78bfa' : st ? '#fbbf24' : '#e9eef5';
+        pctx.lineWidth = Math.max(3, h / 200); pctx.strokeStyle = col;
+        pctx.beginPath(); pctx.moveTo(c[0].x, c[0].y);
+        for (var i = 1; i < 4; i++) pctx.lineTo(c[i].x, c[i].y);
+        pctx.closePath(); pctx.stroke();
+        var e0 = c[d.index], e1 = c[(d.index + 1) % 4];
+        pctx.lineWidth = Math.max(6, h / 110); pctx.beginPath(); pctx.moveTo(e0.x, e0.y); pctx.lineTo(e1.x, e1.y); pctx.stroke();
+        var t = 'Thẻ ' + d.id + (st ? ' · ' + (ST_TXT[st] || '') : '');
+        pctx.font = '700 ' + fs + 'px "Segoe UI", system-ui, Arial, sans-serif';
+        var bw = pctx.measureText(t).width + 14, bh = fs * 1.5;
+        var minY = Math.min(c[0].y, c[1].y, c[2].y, c[3].y);
+        var bx = Math.min(Math.max(d.center.x - bw / 2, 2), w - bw - 2), by = Math.max(2, minY - bh - 6);
+        pctx.fillStyle = 'rgba(10,13,17,0.84)'; pctx.fillRect(bx, by, bw, bh);
+        pctx.fillStyle = col; pctx.fillRect(bx, by, 5, bh);
+        pctx.fillStyle = '#e9eef5'; pctx.fillText(t, bx + 11, by + bh / 2);
+      });
+    }
+    function loop() {
+      if (!running) return;
+      var vw = pv.videoWidth, vh = pv.videoHeight;
+      if (vw && pv.readyState >= 2 && pv.currentTime !== lastVT) {
+        lastVT = pv.currentTime;
+        var sc = Math.min(1, +$('#pRes').value / Math.max(vw, vh));
+        var w = Math.round(vw * sc), h = Math.round(vh * sc);
+        if (pcap.width !== w || pcap.height !== h) { pcap.width = w; pcap.height = h; pov.width = w; pov.height = h; $('#pWrap').style.aspectRatio = vw + ' / ' + vh; }
+        pcc.drawImage(pv, 0, 0, w, h);
+        var t0 = performance.now();
+        dets = detector.detect(pcc.getImageData(0, 0, w, h));
+        procMs = performance.now() - t0;
+        if (performance.now() - lastPub >= 70) pub({ d: dets.map(function (d) { return [d.id, d.letter, Math.round(d.dev)]; }), f: Math.round(fps) });
+        draw(w, h);
+        fpsN++;
+        var tn = performance.now();
+        if (tn - fpsT > 1000) { fps = fpsN * 1000 / (tn - fpsT); fpsN = 0; fpsT = tn; }
+      }
+      setTimeout(function () { requestAnimationFrame(loop); }, Math.max(0, 40 - procMs));
+    }
+    $('#pStart').addEventListener('click', start);
+    $('#pStop').addEventListener('click', function () { stop(); pub({ h: 1, cam: 0 }); pmsg('Camera đã tắt.'); });
+    $('#pCam').addEventListener('change', function () { if (running) start(); });
+    $('#pRes').addEventListener('change', function () { if (running) start(); });
+    $('#pZoom').addEventListener('input', function (e) {
+      var track = stream && stream.getVideoTracks()[0];
+      if (track && track.applyConstraints) track.applyConstraints({ advanced: [{ zoom: +e.target.value }] }).catch(function () {});
+    });
+  }
+
+  /* ================= trạng thái ================= */
+  function newQ(mode) { return { mode: mode || 'abcd', correct: null, ans: {} }; }
+  function newClass(name, text) { return { name: name || '', rosterText: text || '', mode: 'abcd', qs: [newQ('abcd')], qi: 0, absent: {} }; }
+  var S = {
+    classes: [newClass('', '')],
+    ci: 0,
+    allowChange: true,
+    sound: true,
+    sort: 'no',
+    locked: false,
+    show: false,
+    preview: false
+  };
+  var roster = new Map();      // số thẻ -> tên
+  var growMs = 0;              // thời gian đã chờ ở câu hiện tại (làm tên đỏ to dần)
+  var rosterIssues = [];
+  var recent = [];             // [{no, t}] thứ tự ghi nhận mới nhất
+  var fresh = {};              // no -> thời điểm vừa ghi nhận (để nhấp nháy)
+
+  function C() { return S.classes[S.ci]; }
+  function cur() { var c = C(); return c.qs[c.qi]; }
+  function hasAns(q) { return Object.keys(q.ans).length > 0; }
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ v: 2, classes: S.classes, ci: S.ci, allowChange: S.allowChange, sound: S.sound }));
+    } catch (e) { /* bỏ qua */ }
+  }
+  var saveTimer = null;
+  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY), d;
+      if (raw) {
+        d = JSON.parse(raw);
+        if (d && d.classes && d.classes.length) {
+          S.classes = d.classes.map(function (c) {
+            var qs = (c.qs && c.qs.length) ? c.qs : [newQ('abcd')];
+            return { name: c.name || '', rosterText: c.rosterText || '', mode: c.mode || qs[0].mode || 'abcd', qs: qs, qi: Math.min(c.qi || 0, qs.length - 1), absent: c.absent || {} };
+          });
+          S.ci = Math.min(d.ci || 0, S.classes.length - 1);
+          S.allowChange = d.allowChange !== false;
+          S.sound = d.sound !== false;
+          return true;
+        }
+      }
+      var old = localStorage.getItem('quet-dap-an.v1');   // bản lưu của phiên bản cũ (một lớp)
+      if (old) {
+        d = JSON.parse(old);
+        if (d && d.qs && d.qs.length) {
+          S.classes = [{ name: d.className || '', rosterText: d.rosterText || '', mode: d.mode || 'abcd', qs: d.qs, qi: Math.min(d.qi || 0, d.qs.length - 1), absent: {} }];
+          S.ci = 0; S.allowChange = d.allowChange !== false; S.sound = d.sound !== false;
+          return true;
+        }
+      }
+      return false;
+    } catch (e) { return false; }
+  }
+
+  /* ================= danh sách lớp ================= */
+  function parseRoster(text) {
+    var map = new Map(), issues = [], next = 1;
+    var lines = text.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) continue;
+      var m = line.match(/^(\d{1,2})\s*[.\-–:,;)\t ]\s*(.+)$/);
+      var no, name;
+      if (m) { no = parseInt(m[1], 10); name = m[2].trim(); }
+      else { no = next; name = line; }
+      next = no + 1;
+      if (no < 1 || no > 99) { issues.push('Bỏ qua “' + name + '”: số thẻ phải từ 1 đến 99'); continue; }
+      if (map.has(no)) { issues.push('Số thẻ ' + no + ' bị trùng, giữ em đầu tiên (' + map.get(no) + ')'); continue; }
+      map.set(no, name);
+    }
+    return { map: map, issues: issues };
+  }
+  function applyRoster(text) {
+    C().rosterText = text;
+    var r = parseRoster(text);
+    roster = r.map; rosterIssues = r.issues;
+    var nos = Array.from(roster.keys()).sort(function (a, b) { return a - b; });
+    var info = $('#rosterInfo');
+    if (!nos.length) info.textContent = 'Chưa có học sinh nào.';
+    else info.textContent = nos.length + ' học sinh, thẻ số ' + nos[0] + ' đến ' + nos[nos.length - 1] + '.' + (rosterIssues.length ? ' Lưu ý: ' + rosterIssues[0] : '');
+    var to = $('#pTo');
+    if (nos.length) { $('#pFrom').value = nos[0]; to.value = nos[nos.length - 1]; }
+    renderBoard();
+    saveSoon();
+  }
+  function sampleRoster() {
+    var a = []; for (var i = 1; i <= 40; i++) a.push('Học sinh ' + pad2(i));
+    return a.join('\n');
+  }
+  /* ================= chuyển màn hình ================= */
+  function showView(v) {
+    $$('.view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
+    $$('nav.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.view === v ? 'true' : 'false'); });
+    $('#hdrQ').hidden = v !== 'scan';
+    if (v === 'stats') renderStats();
+    if (v === 'print') renderPreview();
+    if (v === 'scan') { renderAll(); }
+    window.scrollTo(0, 0);
+  }
+  $$('nav.tabs button').forEach(function (b) { b.addEventListener('click', function () { showView(b.dataset.view); }); });
+
+  /* ================= vẽ giao diện quét ================= */
+  function qLabelList() { return C().qs.map(function (q, i) { return i; }); }
+
+  function renderQChips() {
+    var box = $('#qchips');
+    box.innerHTML = '';
+    C().qs.forEach(function (q, i) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = String(i + 1);
+      b.setAttribute('aria-current', i === C().qi ? 'true' : 'false');
+      b.title = 'Câu ' + (i + 1) + (hasAns(q) ? ' – ' + Object.keys(q.ans).length + ' em đã trả lời' : '');
+      b.addEventListener('click', function () { if (C().qi !== i) { holdCurrent(); S.show = false; growMs = 0; } C().qi = i; C().mode = cur().mode; renderAll(); saveSoon(); });
+      box.appendChild(b);
+    });
+  }
+
+  function renderModeAndCorrect() {
+    var q = cur();
+    $('#modeAbcd').setAttribute('aria-pressed', q.mode === 'abcd' ? 'true' : 'false');
+    $('#modeTf').setAttribute('aria-pressed', q.mode === 'tf' ? 'true' : 'false');
+    var box = $('#corr');
+    box.innerHTML = '';
+    var none = document.createElement('button');
+    none.type = 'button'; none.className = 'chip none sm'; none.textContent = 'Không chấm';
+    none.style.padding = '0 10px';
+    none.setAttribute('aria-pressed', q.correct ? 'false' : 'true');
+    none.addEventListener('click', function () { q.correct = null; renderAll(); saveSoon(); });
+    box.appendChild(none);
+    (q.mode === 'tf' ? ['A', 'B'] : LET).forEach(function (l) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip sm ' + l + (q.mode === 'tf' ? ' tf wide' : '');
+      b.textContent = labelOf(q.mode, l);
+      b.setAttribute('aria-pressed', q.correct === l ? 'true' : 'false');
+      b.setAttribute('aria-label', 'Đáp án đúng là ' + labelOf(q.mode, l));
+      b.addEventListener('click', function () { q.correct = l; renderAll(); saveSoon(); });
+      box.appendChild(b);
+    });
+  }
+
+  function nameOf(n) { return roster.get(n) || ('Thẻ số ' + n); }
+  function numSort(a, b) { return a - b; }
+
+  function renderBoard() {
+    var c = C(), q = cur(), ab = c.absent || (c.absent = {});
+    var nos = Array.from(roster.keys()).sort(numSort);
+    var pend = [], done = [], gone = [];
+    nos.forEach(function (n) { if (q.ans[n]) done.push(n); else if (ab[n]) gone.push(n); else pend.push(n); });
+    $('#bTitle').textContent = 'Câu ' + (c.qi + 1);
+    $('#bSub').textContent = (c.name ? 'Lớp ' + c.name + ' · ' : '') + (q.mode === 'tf' ? 'Đúng / Sai' : 'A B C D');
+    $('#bCount').textContent = done.length + ' / ' + (pend.length + done.length);
+    var html = '';
+    pend.forEach(function (n) { html += '<button type="button" class="tile pend" data-no="' + n + '" title="Bấm nếu em này vắng mặt">' + esc(nameOf(n)) + '</button>'; });
+    done.forEach(function (n) { html += '<span class="tile done">' + esc(nameOf(n)) + '<small>đã nhận</small></span>'; });
+    gone.forEach(function (n) { html += '<button type="button" class="tile abs" data-no="' + n + '" title="Bấm để gọi lại em này">' + esc(nameOf(n)) + ' (vắng)</button>'; });
+    if (!nos.length) html = '<p class="muted">Chưa có danh sách học sinh. Vào mục “1. Lớp học” để nạp danh sách.</p>';
+    else if (!pend.length && done.length) html = '<div class="alldone">Cả lớp đã trả lời ✓</div>' + html;
+    var p = pend.length, k = p <= 3 ? 2.6 : p <= 8 ? 2.0 : p <= 16 ? 1.4 : p <= 26 ? 0.9 : 0.55;
+    $('#tiles').style.setProperty('--k', String(k));
+    $('#tiles').innerHTML = html;
+  }
+  $('#tiles').addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-no]') : null;
+    if (!t) return;
+    var n = +t.dataset.no, ab = C().absent || (C().absent = {});
+    if (ab[n]) delete ab[n]; else if (!cur().ans[n]) ab[n] = true;
+    renderBoard(); renderDist(); renderRows(); saveSoon();
+  });
+  setInterval(function () {
+    if (running && !S.locked && !$('#v-scan').hidden) growMs += 500;
+    $('#tiles').style.setProperty('--g', String(Math.min(1, growMs / 45000)));
+  }, 500);
+  $('#btnFull').addEventListener('click', function () {
+    var b = $('#board');
+    if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    if (b.requestFullscreen) b.requestFullscreen().catch(function () { msg('Trình duyệt không cho bật toàn màn hình. Thầy bấm phím F11 thay thế.'); });
+  });
+  function applyPreview() {
+    $('#stage').classList.toggle('cam-off', !S.preview);
+    $('#chkPreview').checked = S.preview;
+    if (!S.preview) octx.clearRect(0, 0, overlay.width, overlay.height);
+  }
+  $('#chkPreview').addEventListener('change', function (e) { S.preview = e.target.checked; applyPreview(); });
+  $('#btnPeek').addEventListener('click', function () { S.show = !S.show; renderDist(); renderRows(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+    if ($('#v-scan').hidden) return;
+    if (e.key === 'n' || e.key === 'N') $('#btnAddQ').click();
+  });
+
+  function renderDist() {
+    var q = cur(), c = C(), ab = c.absent || {};
+    var letters = q.mode === 'tf' ? ['A', 'B'] : LET;
+    var counts = { A: 0, B: 0, C: 0, D: 0 }, total = 0;
+    Object.keys(q.ans).forEach(function (no) { counts[q.ans[no].l]++; total++; });
+    var expected = Array.from(roster.keys()).filter(function (n) { return !ab[n] || q.ans[n]; }).length;
+    $('#cntAns').textContent = String(total);
+    $('#cntOf').textContent = '/ ' + expected + ' em đã nhận';
+    $('#btnPeek').textContent = S.show ? 'Ẩn đáp án các em chọn' : 'Hiện đáp án các em chọn';
+    var box = $('#dist'), line = '';
+    box.hidden = !S.show;
+    if (S.show) {
+      box.innerHTML = letters.map(function (l) {
+        var pct = total ? Math.round(100 * counts[l] / total) : 0;
+        return '<div class="r' + (q.correct === l ? ' right' : '') + '">' + chipHTML(q.mode, l, 'sm') +
+          '<div class="bar"><i style="width:' + pct + '%;background:' + cssVar(l, q.mode) + '"></i></div>' +
+          '<div class="v num"><b>' + counts[l] + '</b> · ' + pct + '%</div></div>';
+      }).join('');
+      if (q.correct && total) line = 'Đúng ' + counts[q.correct] + '/' + total + ' (' + Math.round(100 * counts[q.correct] / total) + '%)';
+      else if (!q.correct) line = 'Chưa chọn đáp án đúng nên chưa chấm.';
+    } else box.innerHTML = '';
+    $('#scoreLine').textContent = line;
+  }
+
+  function manualButtons(q, n, name) {
+    return (q.mode === 'tf' ? ['A', 'B'] : LET).map(function (l) {
+      return '<button type="button" class="chip sm ' + l + (q.mode === 'tf' ? ' tf wide' : '') + '" data-no="' + n + '" data-l="' + l + '" title="Chọn ' + labelOf(q.mode, l) + ' thay cho ' + esc(name) + '" aria-label="Chọn ' + labelOf(q.mode, l) + ' thay cho ' + esc(name) + '">' + labelOf(q.mode, l) + '</button>';
+    }).join('');
+  }
+  $('#rows').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('button[data-no]') : null;
+    if (!b) return;
+    var n = +b.dataset.no, q = cur();
+    if (b.dataset.undo) {
+      delete q.ans[n];
+      if (seenAt[n] && performance.now() - seenAt[n] < 1000) held[n] = true;   // thẻ còn đang giơ thì phải hạ xuống rồi giơ lại
+      tracks.delete(n);
+      renderDist(); renderRows(); renderQChips(); renderBoard(); saveSoon();
+      return;
+    }
+    if (!b.dataset.l || q.ans[n]) return;
+    q.ans[n] = { l: b.dataset.l, t: Date.now(), n: 0, manual: true };
+    fresh[n] = Date.now();
+    pushFeed(n); beep();
+    renderDist(); renderRows(); renderQChips(); renderBoard(); saveSoon();
+  });
+  function renderRows() {
+    var q = cur();
+    var nos = Array.from(roster.keys());
+    Object.keys(q.ans).forEach(function (n) { n = +n; if (nos.indexOf(n) < 0) nos.push(n); });
+    if (S.sort === 'new') {
+      nos.sort(function (a, b) { var ta = q.ans[a] ? q.ans[a].t : 0, tb = q.ans[b] ? q.ans[b].t : 0; return tb - ta || a - b; });
+    } else if (S.sort === 'miss') {
+      nos = nos.filter(function (n) { return !q.ans[n]; }).sort(function (a, b) { return a - b; });
+    } else nos.sort(function (a, b) { return a - b; });
+    var now = Date.now();
+    $('#rows').innerHTML = nos.map(function (n) {
+      var a = q.ans[n];
+      var name = roster.get(n) || ('Thẻ số ' + n + ' (chưa có trong danh sách)');
+      var mk = '';
+      if (a && q.correct && S.show) mk = a.l === q.correct ? '<span class="mk ok">đúng</span>' : '<span class="mk bad">sai</span>';
+      var f = fresh[n] && now - fresh[n] < 1200 ? ' fresh' : '';
+      return '<div class="st' + (a ? '' : ' empty') + f + '"><span class="no num">' + n + '</span><span class="nm">' + esc(name) + '</span>' +
+        '<span class="act">' + mk + (a ? (S.show ? chipHTML(q.mode, a.l, 'sm') : '<span class="mk ok">đã nhận' + (a.manual ? ' (thầy cô chọn)' : '') + '</span>') + '<button type="button" class="undo" data-no="' + n + '" data-undo="1" title="Xóa kết quả của em này để nhận lại" aria-label="Xóa kết quả của ' + esc(name) + '">×</button>' : manualButtons(q, n, name)) + '</span></div>';
+    }).join('') || '<p class="muted" style="margin:6px">Chưa có học sinh nào trong danh sách.</p>';
+  }
+
+  function renderLock() {
+    $('#btnLock').textContent = S.locked ? 'Mở lại nhận đáp án' : 'Dừng nhận đáp án';
+    $('#lockTxt').hidden = !S.locked;
+  }
+  function renderAll() {
+    renderQChips(); renderModeAndCorrect(); renderDist(); renderRows(); renderLock(); renderBoard(); applyPreview();
+    $('#chkSound').checked = S.sound;
+    ['sortNo', 'sortNew', 'sortMiss'].forEach(function (id) {
+      var k = id === 'sortNo' ? 'no' : id === 'sortNew' ? 'new' : 'miss';
+      $('#' + id).setAttribute('aria-pressed', S.sort === k ? 'true' : 'false');
+    });
+  }
+  function msg(t, ms) {
+    var el = $('#qMsg'); el.textContent = t;
+    clearTimeout(msg.t); if (t) msg.t = setTimeout(function () { el.textContent = ''; }, ms || 4500);
+  }
+
+  /* ================= nút điều khiển câu hỏi ================= */
+  function setMode(m) {
+    var q = cur();
+    if (q.mode === m) return;
+    if (hasAns(q)) { msg('Câu này đã có kết quả. Bấm “Câu tiếp theo” rồi chọn dạng mới.'); return; }
+    q.mode = m; q.correct = null; C().mode = m; renderAll(); saveSoon();
+  }
+  $('#modeAbcd').addEventListener('click', function () { setMode('abcd'); });
+  $('#modeTf').addEventListener('click', function () { setMode('tf'); });
+  $('#btnAddQ').addEventListener('click', function () {
+    C().qs.push(newQ(cur().mode)); C().qi = C().qs.length - 1; S.locked = false; S.show = false; growMs = 0; holdCurrent();
+    renderAll(); save(); msg('Đã sang câu ' + (C().qi + 1) + '.');
+  });
+  $('#btnLock').addEventListener('click', function () { S.locked = !S.locked; renderLock(); });
+  var clearArm = 0;
+  $('#btnClear').addEventListener('click', function () {
+    var b = $('#btnClear');
+    if (Date.now() - clearArm > 3000) {
+      clearArm = Date.now(); b.textContent = 'Bấm lại để xóa'; setTimeout(function () { b.textContent = 'Xóa kết quả câu này'; }, 3000); return;
+    }
+    clearArm = 0; cur().ans = {}; tracks.clear(); growMs = 0; b.textContent = 'Xóa kết quả câu này';
+    renderAll(); save(); msg('Đã xóa kết quả câu ' + (C().qi + 1) + '.');
+  });
+  $('#btnFinish').addEventListener('click', function () { save(); showView('stats'); });
+  $('#chkSound').addEventListener('change', function (e) { S.sound = e.target.checked; saveSoon(); });
+  $('#sortNo').addEventListener('click', function () { S.sort = 'no'; renderAll(); });
+  $('#sortNew').addEventListener('click', function () { S.sort = 'new'; renderAll(); });
+  $('#sortMiss').addEventListener('click', function () { S.sort = 'miss'; renderAll(); });
+
+  /* ================= âm báo và thông báo nhanh ================= */
+  var actx = null;
+  function beep() {
+    if (!S.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.12, actx.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.14);
+      o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.16);
+    } catch (e) { /* bỏ qua */ }
+  }
+  function pushFeed(no) {
+    var el = document.createElement('div');
+    el.className = 'bn';
+    el.innerHTML = '<span class="ck">✓</span><span class="bnn">' + esc(nameOf(no)) + '</span><span class="bnt">đã trả lời</span>';
+    var box = $('#banner');
+    box.appendChild(el);
+    while (box.children.length > 3) box.removeChild(box.firstChild);
+    setTimeout(function () { el.classList.add('out'); }, 1500);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2200);
+  }
+
+  /* ================= ghi nhận đáp án ================= */
+  var tracks = new Map();       // số thẻ -> {l, count, first, last}
+  var lastDets = [];
+  var seenAt = {};              // số thẻ -> lần cuối nhìn thấy
+  var held = {};                // thẻ còn giơ từ câu trước: phải hạ xuống rồi giơ lại mới tính
+  function holdCurrent() {
+    var now = performance.now();
+    Object.keys(seenAt).forEach(function (no) { if (now - seenAt[no] < 1000) held[no] = true; });
+    tracks.clear();
+  }
+  function register(no, letter, changed) {
+    var q = cur();
+    var old = q.ans[no];
+    q.ans[no] = { l: letter, t: Date.now(), n: old ? old.n + 1 : 0 };
+    fresh[no] = Date.now();
+    pushFeed(no, letter, changed);
+    beep();
+    renderDist(); renderRows(); renderQChips(); renderBoard();
+    saveSoon();
+  }
+  function onDetections(dets, now) {
+    var q = cur();
+    lastDets = dets;
+    var seen = {};
+    dets.forEach(function (d) {
+      var no = d.id;
+      seen[no] = true;
+      seenAt[no] = now;
+      var st = 'ok';
+      if (held[no]) st = 'hold';
+      else if (d.dev > MAX_TILT) st = 'tilt';
+      else if (q.mode === 'tf' && (d.letter === 'C' || d.letter === 'D')) st = 'invalid';
+      else if (!roster.has(no)) st = 'unknown';
+      d.status = st;
+      d.count = 0;
+      if (st === 'ok' && q.ans[no]) st = 'done';
+      d.status = st;
+      if (st !== 'ok' || S.locked) return;
+      var t = tracks.get(no);
+      if (!t || now - t.last > 900) { t = { l: d.letter, count: 0, first: now, last: now }; tracks.set(no, t); }
+      if (t.l !== d.letter) { t.l = d.letter; t.count = 0; t.first = now; }
+      t.count++; t.last = now; d.count = t.count;
+      if (!q.ans[no] && t.count >= NEED_FIRST) register(no, d.letter, false);
+    });
+    tracks.forEach(function (t, no) { if (now - t.last > 1500) tracks.delete(no); });
+    Object.keys(held).forEach(function (no) { if (!seen[no] && now - (seenAt[no] || 0) > 900) delete held[no]; });
+  }
+
+  /* ================= vẽ lớp phủ trên camera ================= */
+  var overlay = $('#overlay'), octx = overlay.getContext('2d');
+  function drawOverlay(w, h) {
+    if (overlay.width !== w || overlay.height !== h) { overlay.width = w; overlay.height = h; }
+    octx.clearRect(0, 0, w, h);
+    var q = cur();
+    var fs = Math.max(14, Math.round(h / 32));
+    octx.textBaseline = 'middle';
+    lastDets.forEach(function (d) {
+      var c = d.corners;
+      var col = d.status === 'ok' ? (S.show ? colorOf(d.letter, q.mode) : '#a78bfa') : '#95a3b8';
+      var reg = q.ans[d.id];
+      var justNow = fresh[d.id] && Date.now() - fresh[d.id] < 700;
+      octx.lineWidth = Math.max(3, h / 200) * (justNow ? 2 : 1);
+      octx.strokeStyle = col;
+      octx.setLineDash(d.status === 'ok' && !reg ? [8, 6] : []);
+      octx.beginPath();
+      octx.moveTo(c[0].x, c[0].y);
+      for (var i = 1; i < 4; i++) octx.lineTo(c[i].x, c[i].y);
+      octx.closePath(); octx.stroke();
+      octx.setLineDash([]);
+      // dấu cạnh trên của thẻ (cạnh đang hướng lên): vạch dày
+      var e0 = c[d.index], e1 = c[(d.index + 1) % 4];
+      octx.lineWidth = Math.max(6, h / 110); octx.beginPath(); octx.moveTo(e0.x, e0.y); octx.lineTo(e1.x, e1.y); octx.stroke();
+
+      var name = roster.get(d.id);
+      var short = name ? name.split(/\s+/).slice(-2).join(' ') : 'Thẻ ' + d.id;
+      var main = pad2(d.id) + '  ';
+      if (d.status === 'ok') main += S.show ? labelOf(q.mode, d.letter) : 'đã thấy thẻ';
+      else if (d.status === 'done') main += 'đã nhận rồi';
+      else if (d.status === 'tilt') main += 'nghiêng quá';
+      else if (d.status === 'hold') main += 'hạ thẻ rồi giơ lại';
+      else if (d.status === 'invalid') main += 'chỉ Đúng/Sai';
+      else main += 'chưa có trong danh sách';
+      octx.font = '700 ' + fs + 'px "Segoe UI", system-ui, Arial, sans-serif';
+      var w1 = octx.measureText(main).width;
+      octx.font = '600 ' + Math.round(fs * 0.82) + 'px "Segoe UI", system-ui, Arial, sans-serif';
+      var w2 = octx.measureText(short).width;
+      var bw = Math.max(w1, w2) + 14, bh = fs * 2.05;
+      var minY = Math.min(c[0].y, c[1].y, c[2].y, c[3].y), cx = d.center.x;
+      var bx = Math.min(Math.max(cx - bw / 2, 2), w - bw - 2);
+      var by = minY - bh - 6; if (by < 2) by = Math.max.apply(null, [c[0].y, c[1].y, c[2].y, c[3].y]) + 6;
+      octx.fillStyle = 'rgba(10,13,17,0.84)'; octx.fillRect(bx, by, bw, bh);
+      octx.fillStyle = col; octx.fillRect(bx, by, 5, bh);
+      octx.fillStyle = '#e9eef5';
+      octx.font = '700 ' + fs + 'px "Segoe UI", system-ui, Arial, sans-serif';
+      octx.fillText(main, bx + 11, by + fs * 0.62);
+      octx.fillStyle = '#c3cddb';
+      octx.font = '600 ' + Math.round(fs * 0.82) + 'px "Segoe UI", system-ui, Arial, sans-serif';
+      octx.fillText(short, bx + 11, by + fs * 1.55);
+    });
+  }
+
+  /* ================= camera ================= */
+  var video = $('#video'), stream = null, running = false, procMs = 0;
+  var cap = document.createElement('canvas'), cctx = cap.getContext('2d', { willReadFrequently: true });
+  var lastVT = -1, fpsN = 0, fpsT = performance.now(), fps = 0;
+
+  function camError(e) {
+    var m = 'Không bật được camera.';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) m = 'Trình duyệt này không cho dùng camera ở trang hiện tại. Hãy mở file bằng Chrome hoặc Edge.';
+    else if (e && e.name === 'NotAllowedError') m = 'Chưa được cấp quyền camera. Bấm biểu tượng camera trên thanh địa chỉ và chọn “Cho phép”, rồi bật lại.';
+    else if (e && e.name === 'NotFoundError') m = 'Không tìm thấy camera nào. Hãy cắm camera ngoài hoặc mở ứng dụng webcam trên điện thoại.';
+    else if (e && (e.name === 'NotReadableError' || e.name === 'AbortError')) m = 'Camera đang được ứng dụng khác sử dụng. Hãy đóng ứng dụng đó rồi thử lại.';
+    else if (e && e.name === 'OverconstrainedError') { m = 'Camera đã chọn không dùng được. Chọn camera khác trong danh sách.'; }
+    $('#idleMsg').innerHTML = '<span class="err">' + esc(m) + '</span>';
+    $('#statTxt').textContent = 'Camera chưa bật'; $('#dotState').classList.add('off');
+  }
+  async function listCams() {
+    try {
+      var devs = await navigator.mediaDevices.enumerateDevices();
+      var sel = $('#camSel'), keep = sel.value;
+      var cams = devs.filter(function (d) { return d.kind === 'videoinput'; });
+      sel.innerHTML = '<option value="">Camera mặc định</option>' + cams.map(function (d, i) {
+        return '<option value="' + esc(d.deviceId) + '">' + esc(d.label || ('Camera ' + (i + 1))) + '</option>';
+      }).join('');
+      var track = stream && stream.getVideoTracks()[0];
+      var id = track && track.getSettings().deviceId;
+      sel.value = keep || id || '';
+      if (sel.value !== (keep || id || '')) sel.value = '';
+    } catch (e) { /* bỏ qua */ }
+  }
+  async function startCam() {
+    if (ph) stopPhone();
+    stopCam(true);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camError(null); return; }
+    var w = +$('#resSel').value;
+    var c = { video: { width: { ideal: w }, height: { ideal: Math.round(w * 9 / 16) }, frameRate: { ideal: 30 } }, audio: false };
+    var dev = $('#camSel').value;
+    if (dev) c.video.deviceId = { exact: dev };
+    try { stream = await navigator.mediaDevices.getUserMedia(c); }
+    catch (e) { camError(e); return; }
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* bỏ qua */ }
+    if (!video.videoWidth) await new Promise(function (r) { video.onloadedmetadata = r; setTimeout(r, 2500); });
+    $('#stage').style.aspectRatio = (video.videoWidth || 16) + ' / ' + (video.videoHeight || 9);
+    $('#idleMsg').textContent = 'Camera đang quét. Hình ảnh không hiện cho lớp xem; chỉ tên các em được hiện.';
+    $('#dotState').classList.remove('off'); $('#statTxt').textContent = 'Đang quét';
+    $('#btnCamStop').hidden = false; $('#btnCam').hidden = true;
+    await listCams();
+    var track = stream.getVideoTracks()[0];
+    var caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.zoom) {
+      var z = $('#zoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1;
+      z.value = (track.getSettings().zoom || caps.zoom.min); $('#zoomWrap').hidden = false;
+    } else $('#zoomWrap').hidden = true;
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { /* bỏ qua */ }
+    running = true; lastVT = -1;
+    requestAnimationFrame(loop);
+  }
+  function stopCam(silent) {
+    running = false;
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    video.srcObject = null;
+    octx.clearRect(0, 0, overlay.width, overlay.height);
+    lastDets = [];
+    if (!silent) {
+      $('#idleMsg').textContent = 'Camera đã tắt.';
+      $('#dotState').classList.add('off'); $('#statTxt').textContent = 'Camera chưa bật';
+      $('#btnCamStop').hidden = true; $('#btnCam').hidden = false;
+    }
+  }
+  $('#btnCam').addEventListener('click', startCam);
+  $('#btnCamStop').addEventListener('click', function () { stopCam(false); });
+  $('#camSel').addEventListener('change', function () { if (running) startCam(); });
+  $('#resSel').addEventListener('change', function () { if (running) startCam(); });
+  $('#zoom').addEventListener('input', function (e) {
+    var track = stream && stream.getVideoTracks()[0];
+    if (track && track.applyConstraints) track.applyConstraints({ advanced: [{ zoom: +e.target.value }] }).catch(function () {});
+  });
+
+  /* ================= nhận kết quả từ điện thoại ================= */
+  var ph = null;
+  function phoneRoom() {   // mã phòng cố định cho máy tính này, để điện thoại lưu trang là lần sau mở lại được
+    try {
+      var c = localStorage.getItem(KEY + '.dt');
+      if (!c || !/^[A-Z0-9]{6}$/.test(c)) { c = rid(6); localStorage.setItem(KEY + '.dt', c); }
+      return c;
+    } catch (e) { return rid(6); }
+  }
+  function phSend() {
+    if (!ph || !ph.c || !ph.c.connected) return;
+    var q = cur(), ab = C().absent || {};
+    var t = Array.from(roster.keys()).filter(function (n) { return !ab[n] || q.ans[n]; }).length;
+    ph.sent = performance.now();
+    ph.c.publish(TOPIC + ph.code + '/s', JSON.stringify({
+      s: lastDets.map(function (d) { return [d.id, d.status]; }), q: C().qi + 1, c: Object.keys(q.ans).length, t: t, l: S.locked ? 1 : 0
+    }), { qos: 0 });
+  }
+  function phStatus() {
+    if (!ph) return;
+    var on = ph.c && ph.c.connected, live = performance.now() - ph.last < 3500;
+    $('#dotState').classList.toggle('off', !(live && ph.cam));
+    $('#statTxt').textContent = !ph.c ? 'Đang kết nối máy chủ…' : !on ? 'Mất mạng, đang nối lại máy chủ…' :
+      !live ? 'Đang chờ điện thoại…' : !ph.cam ? 'Điện thoại đã nối, chưa bật camera' :
+      'Điện thoại đang quét · ' + ph.fps + ' hình/giây · thấy ' + lastDets.length + ' thẻ';
+    if (ph.link) { $('#phBox').hidden = live; $('#phLive').hidden = !live; }
+  }
+  function onPhoneMsg(m) {
+    if (!ph || !m || !m.p) return;
+    var now = performance.now();
+    if (ph.pid && ph.pid !== m.p && now - ph.last < 8000) return;   // chỉ nhận một điện thoại một lúc
+    ph.pid = m.p; ph.last = now;
+    if (!m.d) { ph.cam = !!m.cam; if (!ph.cam) lastDets = []; return; }
+    ph.cam = true; ph.fps = m.f || 0;
+    var dets = [];
+    m.d.forEach(function (a) {
+      var id = +a[0], l = a[1];
+      if (id >= 1 && id <= 99 && LET.indexOf(l) >= 0) dets.push({ id: id, letter: l, dev: +a[2] || 0 });
+    });
+    onDetections(dets, now);
+    if (now - ph.sent > 200) phSend();
+  }
+  async function startPhone() {
+    if (ph) return;
+    stopCam(false);
+    var me = ph = { code: phoneRoom(), c: null, last: -1e9, fps: 0, cam: false, sent: 0, pid: '', link: '' };
+    $('#phPanel').hidden = false; $('#phBox').hidden = false; $('#phLive').hidden = true;
+    $('#btnPhone').hidden = true; $('#btnPhoneStop').hidden = false; $('#btnCam').hidden = true; $('#btnCamStop').hidden = true;
+    $('#phQr').hidden = true; $('#phTxt').textContent = 'Đang kết nối máy chủ…';
+    $('#idleMsg').textContent = '';
+    me.iv = setInterval(function () { phStatus(); if (performance.now() - me.sent > 1000) phSend(); }, 1000);
+    phStatus();
+    var c = null, bi = 0;
+    for (var i = 0; i < BROKERS.length && !c; i++) {
+      try { c = await mqConnect(i, TOPIC + me.code + '/d', onPhoneMsg); bi = i; } catch (e) { /* thử máy chủ khác */ }
+      if (ph !== me) { if (c) c.end(true); return; }
+    }
+    if (!c) {
+      stopPhone();
+      $('#idleMsg').innerHTML = '<span class="err">Không kết nối được máy chủ. Máy tính cần có mạng Internet. Kiểm tra mạng rồi bấm lại “Dùng điện thoại làm camera”.</span>';
+      return;
+    }
+    me.c = c;
+    var isLocal = location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname);
+    me.link = (isLocal ? WEB_URL : location.href.split(/[?#]/)[0]) + '?dt=' + me.code + '&b=' + bi;
+    try { if (!window.qrcode) await loadScript(LIB_QR); } catch (e) { /* vẫn còn đường link */ }
+    if (ph !== me) return;
+    if (window.qrcode) {
+      var q = window.qrcode(0, 'L'); q.addData(me.link); q.make();
+      $('#phQr').innerHTML = q.createSvgTag(6, 2); $('#phQr').hidden = false;
+    }
+    $('#phTxt').innerHTML = '<b style="font-size:15px">Trên điện thoại: mở ứng dụng Camera, quét mã QR này, mở trang rồi bấm “Bật camera”.</b>' +
+      '<span>Hoặc gõ đường link: <a href="' + esc(me.link) + '" target="_blank" rel="noopener">' + esc(me.link) + '</a></span>' +
+      '<span>Mã phòng của máy tính này: <span class="code">' + me.code + '</span>. Mã giữ nguyên các lần sau, nên điện thoại có thể lưu trang (thêm vào màn hình chính) để lần sau mở thẳng.</span>' +
+      '<span class="muted">Nên mở bằng Chrome (Android) hoặc Safari (iPhone); trình duyệt bên trong Zalo/Facebook có thể không bật được camera. Đừng chiếu mã này cho lớp xem.</span>';
+    phStatus();
+  }
+  function stopPhone() {
+    if (!ph) return;
+    clearInterval(ph.iv);
+    if (ph.c) { try { ph.c.end(true); } catch (e) { /* bỏ qua */ } }
+    ph = null; lastDets = [];
+    $('#phPanel').hidden = true;
+    $('#btnPhone').hidden = false; $('#btnPhoneStop').hidden = true; $('#btnCam').hidden = false;
+    $('#dotState').classList.add('off'); $('#statTxt').textContent = 'Camera chưa bật';
+    $('#idleMsg').textContent = 'Đã ngắt điện thoại.';
+  }
+  $('#btnPhone').addEventListener('click', startPhone);
+  $('#btnPhoneStop').addEventListener('click', stopPhone);
+
+  function loop() {
+    if (!running) return;
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (vw && video.readyState >= 2 && video.currentTime !== lastVT) {
+      lastVT = video.currentTime;
+      var maxW = +$('#resSel').value;
+      var sc = Math.min(1, maxW / vw);
+      var pw = Math.round(vw * sc), ph = Math.round(vh * sc);
+      if (cap.width !== pw || cap.height !== ph) { cap.width = pw; cap.height = ph; }
+      cctx.drawImage(video, 0, 0, pw, ph);
+      var img = cctx.getImageData(0, 0, pw, ph);
+      var t0 = performance.now();
+      var dets = detector.detect(img);
+      procMs = performance.now() - t0;
+      onDetections(dets, performance.now());
+      if (S.preview) drawOverlay(pw, ph);
+      fpsN++;
+      var tn = performance.now();
+      if (tn - fpsT > 1000) { fps = fpsN * 1000 / (tn - fpsT); fpsN = 0; fpsT = tn; $('#statTxt').textContent = 'Đang quét · ' + fps.toFixed(0) + ' hình/giây · thấy ' + lastDets.length + ' thẻ'; }
+    }
+    setTimeout(function () { requestAnimationFrame(loop); }, Math.max(0, 40 - procMs));
+  }
+
+  /* ================= thống kê ================= */
+  function questionStats(cls) {
+    cls = cls || C();
+    var out = [];
+    cls.qs.forEach(function (q, i) {
+      var n = Object.keys(q.ans).length;
+      if (!n && !(i === cls.qi)) return;
+      var counts = { A: 0, B: 0, C: 0, D: 0 };
+      Object.keys(q.ans).forEach(function (no) { counts[q.ans[no].l]++; });
+      out.push({ i: i, q: q, n: n, counts: counts, right: q.correct ? counts[q.correct] : null });
+    });
+    return out;
+  }
+  var statOpen = {};
+  function nameUl(list, q, withLetter) {
+    if (!list.length) return '<p class="muted" style="margin:4px 0">Không có em nào</p>';
+    return '<ul class="nl">' + list.map(function (n) {
+      return '<li><span class="no num">' + n + '</span><span class="nn" title="' + esc(nameOf(n)) + '">' + esc(nameOf(n)) + '</span>' +
+        (withLetter ? chipHTML(q.mode, q.ans[n].l, 'sm') : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+  function detailHTML(qs) {
+    qs = qs.filter(function (x) { return x.n > 0; });
+    if (!qs.length) return '';
+    var ab = C().absent || {}, base = Array.from(roster.keys());
+    var html = '<div class="panel"><h2>Ai làm đúng, ai làm sai</h2><div class="dets">';
+    qs.forEach(function (x, idx) {
+      var q = x.q, all = base.slice();
+      Object.keys(q.ans).forEach(function (n) { n = +n; if (all.indexOf(n) < 0) all.push(n); });
+      all = all.filter(function (n) { return !ab[n] || q.ans[n]; }).sort(numSort);
+      var gone = base.filter(function (n) { return ab[n] && !q.ans[n]; }).sort(numSort);
+      var none = all.filter(function (n) { return !q.ans[n]; });
+      var letters = q.mode === 'tf' ? ['A', 'B'] : LET;
+      var open = statOpen[x.i] !== undefined ? statOpen[x.i] : idx === qs.length - 1;
+      var right = q.correct ? all.filter(function (n) { return q.ans[n] && q.ans[n].l === q.correct; }) : [];
+      var wrong = q.correct ? all.filter(function (n) { return q.ans[n] && q.ans[n].l !== q.correct; }) : [];
+      var res = q.correct && x.n ? 'Đúng ' + right.length + '/' + x.n + ' (' + Math.round(100 * right.length / x.n) + '%)' : '<span class="muted">chưa chọn đáp án đúng</span>';
+      html += '<details class="qd" data-q="' + x.i + '"' + (open ? ' open' : '') + '><summary><span>Câu ' + (x.i + 1) + '</span><span class="muted" style="font-weight:500">' + (q.mode === 'tf' ? 'Đúng / Sai' : 'A B C D') + '</span><span class="sm-res">' + res + '</span></summary><div class="body">';
+      html += '<div class="setcorr"><span class="lbl">Đáp án đúng</span><div class="corr">' +
+        '<button type="button" class="chip none sm" style="padding:0 10px" data-qsel="1" data-q="' + x.i + '" data-l="" aria-pressed="' + (q.correct ? 'false' : 'true') + '">Không chấm</button>' +
+        letters.map(function (l) {
+          return '<button type="button" class="chip sm ' + l + (q.mode === 'tf' ? ' tf wide' : '') + '" data-qsel="1" data-q="' + x.i + '" data-l="' + l + '" aria-pressed="' + (q.correct === l ? 'true' : 'false') + '">' + labelOf(q.mode, l) + '</button>';
+        }).join('') + '</div></div>';
+      html += '<div class="cols">';
+      if (q.correct) {
+        html += '<div class="col ok"><h3>Làm đúng <b class="num">' + right.length + '</b></h3>' + nameUl(right, q, false) + '</div>';
+        html += '<div class="col bad"><h3>Làm sai <b class="num">' + wrong.length + '</b></h3>' + nameUl(wrong, q, true) + '</div>';
+      } else {
+        letters.forEach(function (l) {
+          var g = all.filter(function (n) { return q.ans[n] && q.ans[n].l === l; });
+          html += '<div class="col"><h3>' + chipHTML(q.mode, l, 'sm') + ' chọn <b class="num">' + g.length + '</b></h3>' + nameUl(g, q, false) + '</div>';
+        });
+      }
+      html += '<div class="col"><h3>Chưa trả lời <b class="num">' + none.length + '</b></h3>' + nameUl(none, q, false) + '</div>';
+      html += '</div>';
+      if (gone.length) html += '<p class="muted" style="margin:0; font-size:13px">Vắng: ' + gone.map(function (n) { return esc(nameOf(n)); }).join(', ') + '</p>';
+      html += '</div></details>';
+    });
+    return html + '</div></div>';
+  }
+  function bindDetail(root) {
+    $$('details.qd', root).forEach(function (d) { d.addEventListener('toggle', function () { statOpen[d.dataset.q] = d.open; }); });
+    $$('[data-qsel]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var i = +b.dataset.q;
+        C().qs[i].correct = b.dataset.l || null;
+        statOpen[i] = true; save(); renderStats();
+      });
+    });
+  }
+
+  function renderStats() {
+    var qs = questionStats();
+    var root = $('#statsRoot');
+    var nos = Array.from(roster.keys());
+    qs.forEach(function (x) { Object.keys(x.q.ans).forEach(function (n) { n = +n; if (nos.indexOf(n) < 0) nos.push(n); }); });
+    nos.sort(function (a, b) { return a - b; });
+    var participants = nos.filter(function (n) { return qs.some(function (x) { return x.q.ans[n]; }); }).length;
+    var graded = qs.filter(function (x) { return x.q.correct && x.n; });
+    var avgPct = graded.length ? Math.round(graded.reduce(function (s, x) { return s + 100 * x.right / x.n; }, 0) / graded.length) : null;
+
+    var html = '';
+    html += '<div class="panel"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between"><h2 style="margin:0">Thống kê ' + (C().name ? 'lớp ' + esc(C().name) : 'buổi học') + '</h2><div class="toolbar">' +
+      '<button class="btn" id="stBack" type="button">Quay lại quét</button>' +
+      '<button class="btn primary" id="stCsv" type="button">Tải bảng điểm lớp này (Excel)</button>' +
+      (S.classes.filter(function (c) { return c.qs.some(hasAns); }).length > 1 ? '<button class="btn" id="stCsvAll" type="button">Tải tất cả các lớp (Excel)</button>' : '') +
+      '<button class="btn danger" id="stNew" type="button">Bắt đầu buổi mới</button></div></div>' +
+      '<div class="kpis" style="margin-top:14px">' +
+      '<div class="kpi"><b class="num">' + qs.length + '</b><span>câu hỏi đã quét</span></div>' +
+      '<div class="kpi"><b class="num">' + participants + '/' + nos.filter(function (n) { return !(C().absent || {})[n]; }).length + '</b><span>em có trả lời</span></div>' +
+      '<div class="kpi"><b class="num">' + (avgPct === null ? '–' : avgPct + '%') + '</b><span>tỷ lệ đúng trung bình' + (avgPct === null ? ' (chưa chọn đáp án đúng)' : '') + '</span></div></div></div>';
+
+    html += detailHTML(qs);
+
+    // theo câu hỏi
+    html += '<div class="panel"><h2>Theo từng câu hỏi</h2><div class="tblwrap"><table class="tbl"><thead><tr><th>Câu</th><th>Dạng</th><th>Đáp án đúng</th><th class="c">Số em trả lời</th><th>Phân bố lựa chọn</th><th class="c">Đúng</th></tr></thead><tbody>';
+    if (!qs.length) html += '<tr><td colspan="6" class="muted">Chưa có kết quả nào. Hãy quét ít nhất một câu hỏi.</td></tr>';
+    qs.forEach(function (x) {
+      var letters = x.q.mode === 'tf' ? ['A', 'B'] : LET;
+      var bar = '<div class="mini">' + letters.map(function (l) {
+        var w = x.n ? 100 * x.counts[l] / x.n : 0;
+        return '<i style="width:' + w + '%;background:' + cssVar(l, x.q.mode) + '" title="' + labelOf(x.q.mode, l) + ': ' + x.counts[l] + '"></i>';
+      }).join('') + '</div>';
+      var legend = letters.map(function (l) { return '<span class="muted num" style="font-size:12.5px">' + labelOf(x.q.mode, l) + ' ' + x.counts[l] + '</span>'; }).join(' · ');
+      var right = x.q.correct ? (x.right + '/' + x.n + ' (' + (x.n ? Math.round(100 * x.right / x.n) : 0) + '%)') : '<span class="muted">chưa chấm</span>';
+      html += '<tr><td><b>Câu ' + (x.i + 1) + '</b></td><td>' + (x.q.mode === 'tf' ? 'Đúng / Sai' : 'A B C D') + '</td><td>' + (x.q.correct ? chipHTML(x.q.mode, x.q.correct, 'sm') : '<span class="muted">–</span>') +
+        '</td><td class="c num">' + x.n + '</td><td>' + bar + '<div>' + legend + '</div></td><td class="c num">' + right + '</td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+
+    // theo học sinh
+    html += '<div class="panel"><h2>Theo từng học sinh</h2><div class="tblwrap" style="max-height:62vh"><table class="tbl"><thead><tr><th class="c">Số</th><th>Họ và tên</th>';
+    qs.forEach(function (x) { html += '<th class="c">Câu ' + (x.i + 1) + '</th>'; });
+    html += '<th class="c">Trả lời</th><th class="c">Đúng</th></tr></thead><tbody>';
+    nos.forEach(function (n) {
+      var answered = 0, right = 0, gradedN = 0, row = '';
+      qs.forEach(function (x) {
+        var a = x.q.ans[n];
+        if (a) answered++;
+        if (x.q.correct) gradedN++;
+        if (a && x.q.correct && a.l === x.q.correct) right++;
+        var wrong = a && x.q.correct && a.l !== x.q.correct;
+        row += '<td class="c">' + (a ? '<span class="cell ' + (wrong ? 'wrong ' : '') + '" style="background:' + colorOf(a.l, x.q.mode) + '">' + labelOf(x.q.mode, a.l) + '</span>' : '<span class="cell none">–</span>') + '</td>';
+      });
+      html += '<tr><td class="c num">' + n + '</td><td>' + esc(roster.get(n) || ('Thẻ số ' + n)) + ((C().absent || {})[n] ? ' <span class="muted">(vắng)</span>' : '') + '</td>' + row +
+        '<td class="c num">' + answered + '/' + qs.length + '</td><td class="c num">' + (gradedN ? '<b class="' + (right * 2 >= gradedN ? 'ok-t' : 'bad-t') + '">' + right + '/' + gradedN + '</b>' : '<span class="muted">–</span>') + '</td></tr>';
+    });
+    if (!nos.length) html += '<tr><td colspan="' + (4 + qs.length) + '" class="muted">Chưa có học sinh nào.</td></tr>';
+    html += '</tbody></table></div></div>';
+    root.innerHTML = html;
+    bindDetail(root);
+    $('#stBack').addEventListener('click', function () { showView('scan'); });
+    $('#stCsv').addEventListener('click', function () { exportXLSX(false); });
+    var csvAll = $('#stCsvAll'); if (csvAll) csvAll.addEventListener('click', function () { exportXLSX(true); });
+    var armed = 0;
+    $('#stNew').addEventListener('click', function (e) {
+      if (Date.now() - armed > 3000) { armed = Date.now(); e.target.textContent = 'Bấm lại để xóa toàn bộ kết quả'; setTimeout(function () { e.target.textContent = 'Bắt đầu buổi mới'; }, 3000); return; }
+      C().qs = [newQ(C().mode)]; C().qi = 0; S.locked = false; S.show = false; growMs = 0; holdCurrent(); fresh = {};
+      save(); renderAll(); showView('scan'); msg('Đã bắt đầu buổi mới. Danh sách lớp được giữ nguyên.');
+    });
+  }
+  /* ================= xuất bảng điểm Excel (.xlsx) ================= */
+  var CRC_T = null;
+  function crc32(u8) {
+    if (!CRC_T) { CRC_T = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); CRC_T[n] = c >>> 0; } }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) crc = CRC_T[(crc ^ u8[i]) & 255] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files) {
+    var enc = new TextEncoder(), d = new Date();
+    var dt = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    var dd = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    var parts = [], central = [], off = 0, total = 0;
+    files.forEach(function (f) {
+      var nm = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+      var lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, dt, true); lh.setUint16(12, dd, true); lh.setUint32(14, crc, true);
+      lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), nm, data);
+      var ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, dt, true); ch.setUint16(14, dd, true); ch.setUint32(16, crc, true);
+      ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true);
+      ch.setUint32(42, off, true);
+      central.push(new Uint8Array(ch.buffer), nm);
+      off += 30 + nm.length + data.length;
+    });
+    var cdSize = 0; central.forEach(function (p) { cdSize += p.length; });
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+    var all = parts.concat(central, [new Uint8Array(end.buffer)]);
+    all.forEach(function (p) { total += p.length; });
+    var out = new Uint8Array(total), pos = 0;
+    all.forEach(function (p) { out.set(p, pos); pos += p.length; });
+    return out;
+  }
+  function xesc(s) { return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function colRef(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+
+  /* kiểu ô: số thứ tự trong cellXfs của styles.xml bên dưới */
+  var XS = { plain: 0, head: 1, text: 2, mid: 3, ok: 4, bad: 5, key: 6, pct: 7, score: 8, wrap: 9, bold: 10, title: 11 };
+  var STYLES_XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts>' +
+    '<fonts count="6">' +
+    '<font><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FF006100"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FF9C0006"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="14"/><name val="Calibri"/></font>' +
+    '</fonts>' +
+    '<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF2F3B52"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill>' +
+    '</fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+    '<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="12">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="9" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="164" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+  function sheetXML(sh) {
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">';
+    if (sh.freeze) {
+      var fc = sh.freeze[0], fr = sh.freeze[1];
+      x += '<pane' + (fc ? ' xSplit="' + fc + '"' : '') + (fr ? ' ySplit="' + fr + '"' : '') + ' topLeftCell="' + colRef(fc) + (fr + 1) + '" activePane="' + (fc && fr ? 'bottomRight' : fr ? 'bottomLeft' : 'topRight') + '" state="frozen"/>';
+    }
+    x += '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>';
+    if (sh.widths) { x += '<cols>'; sh.widths.forEach(function (w, i) { x += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }); x += '</cols>'; }
+    x += '<sheetData>';
+    sh.rows.forEach(function (row, r) {
+      var ht = row.ht ? ' ht="' + row.ht + '" customHeight="1"' : '';
+      x += '<row r="' + (r + 1) + '"' + ht + '>';
+      row.cells.forEach(function (c, i) {
+        if (c === null || c === undefined) return;
+        var ref = colRef(i) + (r + 1), st = c.s ? ' s="' + c.s + '"' : '';
+        if (typeof c.v === 'number') x += '<c r="' + ref + '"' + st + '><v>' + c.v + '</v></c>';
+        else if (c.v === '' || c.v === null || c.v === undefined) x += '<c r="' + ref + '"' + st + '/>';
+        else x += '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + xesc(c.v) + '</t></is></c>';
+      });
+      x += '</row>';
+    });
+    return x + '</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  }
+  function buildXLSX(sheets) {
+    var used = {};
+    sheets.forEach(function (sh) {
+      var base = String(sh.name).replace(/[\[\]:*?\/\\]/g, '-').slice(0, 31) || 'Sheet', nm = base, k = 2;
+      while (used[nm.toLowerCase()]) { var suf = ' (' + k++ + ')'; nm = base.slice(0, 31 - suf.length) + suf; }
+      used[nm.toLowerCase()] = true; sh.name = nm;
+    });
+    var files = [];
+    files.push({ name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' });
+    files.push({ name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
+    files.push({ name: 'xl/workbook.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+      sheets.map(function (s, i) { return '<sheet name="' + xesc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
+    files.push({ name: 'xl/_rels/workbook.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+      '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' });
+    files.push({ name: 'xl/styles.xml', text: STYLES_XML });
+    sheets.forEach(function (s, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: sheetXML(s) }); });
+    return zipStore(files);
+  }
+
+  /* ---------- gom số liệu một lớp ---------- */
+  function classData(cls) {
+    var rmap = parseRoster(cls.rosterText).map, ab = cls.absent || {};
+    var qs = questionStats(cls).filter(function (x) { return x.n > 0; });
+    var nos = Array.from(rmap.keys());
+    qs.forEach(function (x) { Object.keys(x.q.ans).forEach(function (n) { n = +n; if (nos.indexOf(n) < 0) nos.push(n); }); });
+    nos.sort(numSort);
+    function nm(n) { return rmap.get(n) || ('Thẻ số ' + n); }
+    var cnt = {};
+    nos.forEach(function (n) { var k = nm(n).toLowerCase(); cnt[k] = (cnt[k] || 0) + 1; });
+    function who(n) { return cnt[nm(n).toLowerCase()] > 1 ? nm(n) + ' (thẻ ' + n + ')' : nm(n); }
+    var gradedN = qs.filter(function (x) { return x.q.correct; }).length;
+    var students = nos.map(function (n) {
+      var st = { n: n, name: nm(n), answered: 0, right: 0, wrong: 0, unans: 0, wrongList: [], unansList: [], absent: !!ab[n] };
+      qs.forEach(function (x) {
+        var a = x.q.ans[n];
+        if (a) {
+          st.answered++;
+          if (x.q.correct) {
+            if (a.l === x.q.correct) st.right++;
+            else { st.wrong++; st.wrongList.push('Câu ' + (x.i + 1) + ' (chọn ' + labelOf(x.q.mode, a.l) + ', đúng ' + labelOf(x.q.mode, x.q.correct) + ')'); }
+          }
+        } else if (!ab[n]) { st.unans++; st.unansList.push('Câu ' + (x.i + 1)); }
+      });
+      return st;
+    });
+    var questions = qs.map(function (x) {
+      var q = x.q, all = nos.filter(function (n) { return !ab[n] || q.ans[n]; });
+      var right = q.correct ? all.filter(function (n) { return q.ans[n] && q.ans[n].l === q.correct; }) : [];
+      var wrong = q.correct ? all.filter(function (n) { return q.ans[n] && q.ans[n].l !== q.correct; }) : [];
+      var none = all.filter(function (n) { return !q.ans[n]; });
+      return { x: x, q: q, right: right, wrong: wrong, none: none };
+    });
+    return { cls: cls, nos: nos, nm: nm, who: who, qs: qs, gradedN: gradedN, students: students, questions: questions };
+  }
+  function H(v) { return { v: v, s: XS.head }; }
+  function T(v) { return { v: v, s: XS.text }; }
+  function M(v) { return { v: v, s: XS.mid }; }
+  function sheetsFor(d, prefix) {
+    var nQ = d.qs.length, out = [];
+    // ---- 1. Bảng điểm: Stt, Họ và tên, câu trả lời từng câu, đúng/sai
+    var head = [H('Stt'), H('Họ và tên')];
+    d.qs.forEach(function (x) { head.push(H('Câu ' + (x.i + 1))); });
+    head.push(H('Số câu đúng'), H('Số câu sai'), H('Chưa trả lời'), H('Điểm (thang 10)'), H('Ghi chú'));
+    var rows = [{ cells: head, ht: 32 }];
+    var key = [{ v: '', s: XS.key }, { v: 'Đáp án đúng', s: XS.bold }];
+    d.qs.forEach(function (x) { key.push({ v: x.q.correct ? labelOf(x.q.mode, x.q.correct) : '', s: XS.key }); });
+    for (var i = 0; i < 5; i++) key.push({ v: '', s: XS.key });
+    rows.push({ cells: key });
+    d.students.forEach(function (st) {
+      var cells = [M(st.n), T(st.name)];
+      d.qs.forEach(function (x) {
+        var a = x.q.ans[st.n];
+        if (!a) cells.push(M(''));
+        else cells.push({ v: labelOf(x.q.mode, a.l), s: !x.q.correct ? XS.mid : (a.l === x.q.correct ? XS.ok : XS.bad) });
+      });
+      cells.push(d.gradedN ? M(st.right) : M(''), d.gradedN ? M(st.wrong) : M(''), M(st.unans));
+      cells.push(d.gradedN ? { v: Math.round(st.right / d.gradedN * 1000) / 100, s: XS.score } : M(''));
+      cells.push(T(st.absent && !st.answered ? 'Vắng' : ''));
+      rows.push({ cells: cells });
+    });
+    var w1 = [7, 30]; for (var q1 = 0; q1 < nQ; q1++) w1.push(9); w1.push(11, 10, 12, 15, 12);
+    out.push({ name: prefix + 'Bảng điểm', rows: rows, widths: w1, freeze: [2, 2] });
+
+    // ---- 2. Thống kê theo câu hỏi
+    var h2 = ['Câu', 'Dạng', 'Đáp án đúng', 'Số em trả lời', 'Chọn A (Đúng)', 'Chọn B (Sai)', 'Chọn C', 'Chọn D', 'Số em đúng', 'Số em sai', 'Chưa trả lời', 'Tỷ lệ đúng', 'Các em làm đúng', 'Các em làm sai (đáp án đã chọn)', 'Các em chưa trả lời'].map(H);
+    var r2 = [{ cells: h2, ht: 32 }];
+    d.questions.forEach(function (it) {
+      var q = it.q, x = it.x, g = !!q.correct;
+      r2.push({ cells: [
+        M('Câu ' + (x.i + 1)), M(q.mode === 'tf' ? 'Đúng / Sai' : 'A B C D'), g ? { v: labelOf(q.mode, q.correct), s: XS.key } : M(''), M(x.n),
+        M(x.counts.A), M(x.counts.B), q.mode === 'tf' ? M('') : M(x.counts.C), q.mode === 'tf' ? M('') : M(x.counts.D),
+        g ? M(it.right.length) : M(''), g ? M(it.wrong.length) : M(''), M(it.none.length),
+        g && x.n ? { v: Math.round(it.right.length / x.n * 10000) / 10000, s: XS.pct } : M(''),
+        { v: g ? it.right.map(d.who).join(', ') : 'Chưa chọn đáp án đúng cho câu này', s: XS.wrap },
+        { v: g ? it.wrong.map(function (n) { return d.who(n) + ' (' + labelOf(q.mode, q.ans[n].l) + ')'; }).join(', ') : '', s: XS.wrap },
+        { v: it.none.map(d.who).join(', '), s: XS.wrap }
+      ] });
+    });
+    out.push({ name: prefix + 'Theo câu hỏi', rows: r2, widths: [9, 12, 12, 11, 11, 11, 9, 9, 10, 10, 11, 10, 46, 46, 46], freeze: [1, 1] });
+
+    // ---- 3. Thống kê theo học sinh
+    var h3 = ['Stt', 'Họ và tên', 'Số câu trả lời', 'Số câu đúng', 'Số câu sai', 'Chưa trả lời', 'Tỷ lệ đúng', 'Điểm (thang 10)', 'Các câu làm sai', 'Các câu chưa trả lời', 'Ghi chú'].map(H);
+    var r3 = [{ cells: h3, ht: 32 }];
+    d.students.forEach(function (st) {
+      var g = d.gradedN > 0;
+      r3.push({ cells: [
+        M(st.n), T(st.name), M(st.answered), g ? M(st.right) : M(''), g ? M(st.wrong) : M(''), M(st.unans),
+        g ? { v: Math.round(st.right / d.gradedN * 10000) / 10000, s: XS.pct } : M(''),
+        g ? { v: Math.round(st.right / d.gradedN * 1000) / 100, s: XS.score } : M(''),
+        { v: st.wrongList.join('; '), s: XS.wrap }, { v: st.unansList.join(', '), s: XS.wrap }, T(st.absent && !st.answered ? 'Vắng' : '')
+      ] });
+    });
+    out.push({ name: prefix + 'Theo học sinh', rows: r3, widths: [7, 30, 12, 11, 10, 12, 11, 14, 52, 26, 10], freeze: [2, 1] });
+    return out;
+  }
+  function exportXLSX(all) {
+    var classes = all ? S.classes.filter(function (c) { return c.qs.some(hasAns); }) : [C()];
+    if (!classes.length) { msg('Chưa có lớp nào có kết quả để tải.'); return; }
+    var data = classes.map(classData);
+    if (!all && !data[0].qs.length) { msg('Lớp này chưa có kết quả nào để tải. Hãy quét ít nhất một câu hỏi.'); return; }
+    var sheets = [];
+    data.forEach(function (d, i) {
+      var pre = all ? (d.cls.name || ('Lớp ' + (S.classes.indexOf(d.cls) + 1))) + ' - ' : '';
+      sheetsFor(d, pre.length > 14 ? pre.slice(0, 11) + '… - ' : pre).forEach(function (s) { sheets.push(s); });
+    });
+    var bytes = buildXLSX(sheets);
+    var blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var a = document.createElement('a'), dt = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = (all ? 'bang-diem-tat-ca-cac-lop-' : 'bang-diem-' + (C().name || 'lop') + '-') + dt.getFullYear() + pad2(dt.getMonth() + 1) + pad2(dt.getDate()) + '.xlsx';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  /* ================= in thẻ ================= */
+  var printSize = 2;
+  var CARD = { 2: { S: 145, hint: 'Thẻ vuông 14,5 cm, mã 9,3 cm. Hợp lớp nhỏ, camera gần.' }, 1: { S: 200, hint: 'Thẻ vuông 20 cm, mã 12,8 cm. Hợp lớp đông, camera xa.' } };
+  function cardSVG(no, name, withName, size) {
+    var Sz = size, M = Sz * 0.64, m = (Sz - M) / 2, cs = M / 6;
+    var code = CODES[no], path = '';
+    for (var r = 0; r < 6; r++) {
+      for (var c = 0; c < 6; c++) {
+        var black = true;
+        if (r > 0 && r < 5 && c > 0 && c < 5) {
+          var idx = (r - 1) * 4 + (c - 1);
+          black = ((code >> (15 - idx)) & 1) === 0;
+        }
+        if (black) path += 'M' + (m + c * cs).toFixed(3) + ' ' + (m + r * cs).toFixed(3) + 'h' + cs.toFixed(3) + 'v' + cs.toFixed(3) + 'h-' + cs.toFixed(3) + 'z';
+      }
+    }
+    var Lh = m * 0.5, fsz = Lh / 0.72, ctr = 3 + Lh / 2;
+    var font = 'font-family="Segoe UI, DejaVu Sans, Arial, sans-serif" font-weight="700" fill="#000" text-anchor="middle"';
+    function side(letter, cx, cy, rot, capt) {
+      var t = '<text x="' + cx + '" y="' + (cy + fsz * 0.36) + '" ' + font + ' transform="rotate(' + rot + ' ' + cx + ' ' + cy + ')"><tspan font-size="' + fsz.toFixed(2) + '">' + letter + '</tspan>';
+      if (capt) t += '<tspan font-size="' + (fsz * 0.3).toFixed(2) + '" font-weight="600" dx="' + (fsz * 0.14).toFixed(2) + '">' + capt + '</tspan>';
+      return t + '</text>';
+    }
+    var h = Sz / 2;
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Sz + 'mm" height="' + Sz + 'mm" viewBox="0 0 ' + Sz + ' ' + Sz + '" shape-rendering="crispEdges">' +
+      '<rect width="' + Sz + '" height="' + Sz + '" fill="#fff"/>' +
+      '<path d="' + path + '" fill="#000"/>' +
+      side('A', h, ctr, 0, 'ĐÚNG') + side('B', Sz - ctr, h, 90, 'SAI') + side('C', h, Sz - ctr, 180, '') + side('D', ctr, h, 270, '') +
+      '<text x="3.5" y="' + (3.2 + 3.4) + '" font-family="Segoe UI, DejaVu Sans, Arial, sans-serif" font-size="3.6" font-weight="700" fill="#000">' + esc(pad2(no)) +
+      (withName && name ? '<tspan font-weight="500"> · ' + esc(name.length > 20 ? name.slice(0, 19) + '…' : name) + '</tspan>' : '') + '</text>' +
+      '</svg>';
+    return svg;
+  }
+  function printRange() {
+    var a = Math.max(1, Math.min(99, parseInt($('#pFrom').value, 10) || 1));
+    var b = Math.max(a, Math.min(99, parseInt($('#pTo').value, 10) || a));
+    return [a, b];
+  }
+  function renderPreview() {
+    var r = printRange(), box = $('#preview'), html = '';
+    var withName = $('#pNames').checked;
+    for (var n = r[0]; n < Math.min(r[0] + 2, r[1] + 1); n++) html += '<div class="pc">' + cardSVG(n, roster.get(n), withName, CARD[printSize].S) + '</div>';
+    box.innerHTML = html;
+    $('#szHint').textContent = CARD[printSize].hint;
+    $('#sz2').setAttribute('aria-pressed', printSize === 2 ? 'true' : 'false');
+    $('#sz1').setAttribute('aria-pressed', printSize === 1 ? 'true' : 'false');
+  }
+  function buildSheets() {
+    var r = printRange(), withName = $('#pNames').checked, Sz = CARD[printSize].S;
+    var per = printSize === 2 ? 2 : 1, html = '', n = r[0];
+    while (n <= r[1]) {
+      html += '<div class="sheet">';
+      for (var k = 0; k < per && n <= r[1]; k++, n++) {
+        var x, y;
+        if (printSize === 2) { var gap = (297 - 2 * Sz) / 3; x = (210 - Sz) / 2; y = gap + k * (Sz + gap); }
+        else { x = (210 - Sz) / 2; y = (297 - Sz) / 2; }
+        html += '<div class="card" style="left:' + x + 'mm;top:' + y + 'mm;width:' + Sz + 'mm;height:' + Sz + 'mm;outline:0.25mm dashed #aaa;outline-offset:0">' + cardSVG(n, roster.get(n), withName, Sz) + '</div>';
+      }
+      html += '</div>';
+    }
+    $('#printRoot').innerHTML = html;
+  }
+  $('#sz2').addEventListener('click', function () { printSize = 2; renderPreview(); });
+  $('#sz1').addEventListener('click', function () { printSize = 1; renderPreview(); });
+  ['pFrom', 'pTo', 'pNames'].forEach(function (id) { $('#' + id).addEventListener('input', renderPreview); });
+  $('#btnPrint').addEventListener('click', function () { buildSheets(); setTimeout(function () { window.print(); }, 60); });
+
+  /* ================= màn hình lớp học ================= */
+  function currentView() { var v = $$('.view').filter(function (x) { return !x.hidden; })[0]; return v ? v.id.slice(2) : 'setup'; }
+  function className(c, i) { return c.name || ('Lớp ' + (i + 1) + ' (chưa đặt tên)'); }
+  function renderClassList() {
+    var sel = $('#classSel');
+    sel.innerHTML = S.classes.map(function (c, i) { return '<option value="' + i + '">' + esc(className(c, i)) + '</option>'; }).join('');
+    sel.value = String(S.ci);
+    var box = $('#classChips'); box.innerHTML = '';
+    S.classes.forEach(function (c, i) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.textContent = className(c, i); b.style.padding = '0 12px';
+      b.setAttribute('aria-current', i === S.ci ? 'true' : 'false');
+      b.addEventListener('click', function () { selectClass(i); });
+      box.appendChild(b);
+    });
+  }
+  function renderClassFields() { $('#className').value = C().name; $('#rosterText').value = C().rosterText; }
+  function selectClass(i) {
+    if (i < 0 || i >= S.classes.length) return;
+    S.ci = i; S.locked = false; fresh = {}; S.show = false; growMs = 0;
+    holdCurrent();
+    applyRoster(C().rosterText);
+    renderClassList(); renderClassFields(); renderAll();
+    if (currentView() !== 'setup') showView(currentView());
+    save();
+  }
+  $('#classSel').addEventListener('change', function (e) { selectClass(+e.target.value); });
+  $('#btnAddClass').addEventListener('click', function () {
+    S.classes.push(newClass('', ''));
+    selectClass(S.classes.length - 1);
+    setImportMsg('');
+    $('#className').focus();
+  });
+  var delArm = 0;
+  $('#btnDelClass').addEventListener('click', function (e) {
+    var b = e.currentTarget;
+    if (Date.now() - delArm > 3000) { delArm = Date.now(); b.textContent = 'Bấm lại để xóa lớp'; setTimeout(function () { b.textContent = 'Xóa lớp này'; }, 3000); return; }
+    delArm = 0; b.textContent = 'Xóa lớp này';
+    if (S.classes.length === 1) S.classes[0] = newClass('', '');
+    else { S.classes.splice(S.ci, 1); S.ci = Math.min(S.ci, S.classes.length - 1); }
+    setImportMsg('');
+    selectClass(S.ci);
+  });
+  $('#className').addEventListener('input', function (e) { C().name = e.target.value.trim(); renderClassList(); saveSoon(); });
+  $('#rosterText').addEventListener('input', function (e) { applyRoster(e.target.value); });
+  $('#btnSample').addEventListener('click', function () { $('#rosterText').value = sampleRoster(); applyRoster($('#rosterText').value); });
+
+  function rosterTextFrom(students) {
+    return students.map(function (st) { return /^\d{1,2}\s*[.\-–:,;)\t ]\s*\S/.test(st.name) ? st.name : (st.no + ' ' + st.name); }).join('\n');
+  }
+  function setImportMsg(t, bad) {
+    var el = $('#importMsg');
+    el.hidden = !t; el.textContent = t || '';
+    el.style.borderLeftColor = bad ? 'var(--bad)' : 'var(--ok)';
+  }
+  function dupNote(it) {
+    var seen = {}, out = [];
+    it.students.forEach(function (st) { var k = st.name.toLowerCase(); (seen[k] = seen[k] || []).push(st); });
+    Object.keys(seen).forEach(function (k) { if (seen[k].length > 1) out.push(seen[k][0].name + ' (thẻ ' + seen[k].map(function (x) { return x.no; }).join(' và ') + ')'); });
+    return out.length ? ('Lớp ' + (it.name || 'hiện tại') + ' có học sinh trùng họ tên: ' + out.join('; ') + '. Mỗi em vẫn có thẻ riêng, thầy kiểm tra lại cho chắc.') : '';
+  }
+  function pristine(c) { return !c.name && !c.qs.some(hasAns) && (!c.rosterText.trim() || c.rosterText === sampleRoster()); }
+  function importClasses(list) {
+    if (!list.length) { setImportMsg('Không tìm thấy danh sách học sinh trong file. File cần có cột “Họ đệm” và “Tên” (hoặc “Họ và tên”), có thể thêm cột “Stt” làm số thẻ.', true); return; }
+    var parts = [], notes = [], target = -1, updated = false, over = 0;
+    list.forEach(function (it) {
+      var text = rosterTextFrom(it.students), idx = -1, i;
+      it.students.forEach(function (st) { if (st.no > 99 || st.no < 1) over++; });
+      if (!it.name) { idx = S.ci; C().rosterText = text; parts.push('lớp hiện tại (' + it.students.length + ' em)'); }
+      else {
+        for (i = 0; i < S.classes.length; i++) if (S.classes[i].name.toLowerCase() === it.name.toLowerCase()) { idx = i; break; }
+        if (idx >= 0) { S.classes[idx].rosterText = text; updated = true; }
+        else if (pristine(C())) { C().name = it.name; C().rosterText = text; idx = S.ci; }
+        else { S.classes.push(newClass(it.name, text)); idx = S.classes.length - 1; }
+        parts.push(it.name + ' (' + it.students.length + ' em)');
+      }
+      if (target < 0) target = idx;
+      var dn = dupNote(it); if (dn) notes.push(dn);
+    });
+    if (over) notes.push('Có ' + over + ' em có số thứ tự ngoài khoảng 1–99 nên chưa có thẻ.');
+    selectClass(target);
+    setImportMsg('Đã nạp ' + parts.join(', ') + '.' + (updated ? ' Lớp trùng tên được cập nhật danh sách, kết quả đã quét được giữ nguyên.' : '') + (notes.length ? ' ' + notes.join(' ') : ''));
+  }
+  $('#fileRoster').addEventListener('change', function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      window.TableImport.readFile(fr.result, f.name).then(importClasses).catch(function (err) {
+        var m = err && err.message && !/DecompressionStream|is not defined/.test(err.message) ? err.message : 'Không đọc được file này. Hãy dùng Chrome hoặc Edge bản mới, hoặc lưu file thành .xlsx hoặc .csv rồi nạp lại.';
+        setImportMsg(m, true);
+      });
+    };
+    fr.readAsArrayBuffer(f);
+    e.target.value = '';
+  });
+  $('#btnToScan').addEventListener('click', function () { showView('scan'); });
+  $('#btnToPrint').addEventListener('click', function () { showView('print'); });
+
+  /* ================= khởi động ================= */
+  var restored = load();
+  if (!restored) C().rosterText = sampleRoster();
+  renderClassList(); renderClassFields();
+  applyRoster(C().rosterText);
+  renderAll();
+  if (restored && S.classes.some(function (c) { return c.qs.some(hasAns); })) {
+    showView('scan');
+    msg('Đã khôi phục kết quả buổi quét trước. Muốn bắt đầu lại, vào mục Thống kê rồi chọn “Bắt đầu buổi mới”.', 9000);
+  }
+  window.addEventListener('beforeunload', save);
+  window.addEventListener('resize', function () { /* lớp phủ co giãn theo CSS */ });
+})();
+</script>
+</body>
+</html>
