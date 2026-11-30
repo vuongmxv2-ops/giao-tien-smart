@@ -281,6 +281,33 @@ body.phone > *:not(#phoneUI) { display: none !important; }
   .rows { max-height: 420px; }
   .setup, .printer { grid-template-columns: minmax(0, 1fr); }
 }
+/* cửa sổ thấp (đặt dưới PowerPoint): thu gọn phần đầu về một hàng mỏng, nhường chỗ cho bảng tên */
+@media (max-height: 820px) {
+  header.top { flex-wrap: nowrap; gap: 10px; padding-top: 4px; padding-bottom: 4px; overflow-x: auto; }
+  .brand span { display: none; }
+  .brand b { font-size: 14px; white-space: nowrap; }
+  .clsbox > label, .hdrq .lbl { display: none; }
+  .clsbox select { min-width: 90px; padding: 3px 8px; }
+  .hdrq { flex-wrap: nowrap; gap: 6px; }
+  .seg button { padding: 4px 9px; }
+  .hdrq .chip.sm { min-width: 26px; height: 24px; font-size: 13px; }
+  nav.tabs { flex-wrap: nowrap; }
+  nav.tabs button { padding: 4px 9px; white-space: nowrap; }
+  main { padding-top: 6px; padding-bottom: 8px; }
+  .scan { gap: 8px; }
+  .panel { padding: 8px 12px; }
+  .qbar { margin-bottom: 6px; gap: 6px; }
+  .qbar .line { gap: 6px; }
+  .qbar .btn { padding: 4px 10px; font-size: 13px; }
+  .qchips button { min-width: 30px; height: 28px; }
+  #qMsg:empty { display: none; }
+  .board { padding: 8px 12px; gap: 6px; min-height: 180px; max-height: calc(100vh - 150px); }
+  .bhead .bt { font-size: 18px; }
+  .bprog b { font-size: 24px; }
+  .bhint { display: none; }
+  .side { gap: 8px; }
+  .big b { font-size: 26px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .feed .it, .st.fresh { animation: none; }
   .dist .bar i { transition: none; }
