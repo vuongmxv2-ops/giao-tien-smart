@@ -1,0 +1,1349 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bắt Số</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Bảng xanh lớp học: nền xanh đậm, phấn trắng, bốn màu phấn làm điểm nhấn. Một giao diện tối duy nhất, vì màn chơi đặt trên hình camera. */
+:root{
+  --board:#17332d; --board-deep:#0d201c; --chalk:#f3f1e7; --dim:#a9bdb3; --line:rgba(243,241,231,.2);
+  --yellow:#ffd75e; --pink:#ff9bb0; --blue:#8fd0ff; --mint:#8fe3b5;
+  --ok:#5bd68a; --bad:#ff6b6b; --ink:#10241f;
+  --display:"Baloo 2",system-ui,sans-serif; --body:"Be Vietnam Pro",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--board-deep);color:var(--chalk);font:400 16px/1.5 var(--body);overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+/* ===== Cài đặt ===== */
+#setup{position:fixed;inset:0;overflow:auto;padding-block:32px 48px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));background:radial-gradient(120% 80% at 20% 0%,#1f4339 0%,var(--board) 45%,var(--board-deep) 100%)}
+body:not([data-screen="setup"]) #setup{display:none}
+.wrap{max-width:1040px;margin:0 auto}
+.kicker{margin:0;font:600 12px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--yellow)}
+h1{margin:4px 0 6px;font:800 clamp(48px,9vw,88px)/.95 var(--display);color:var(--chalk);text-wrap:balance}
+.lede{margin:0 0 28px;max-width:56ch;color:var(--dim);font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px}
+.card{min-width:0;border:1.5px solid var(--line);border-radius:16px;padding:22px;background:rgba(8,22,19,.38)}
+.card h2{margin:0 0 14px;font:700 24px/1.2 var(--display);color:var(--yellow)}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:18px}
+.type{text-align:left;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:transparent;cursor:pointer;transition:border-color .15s,background .15s}
+.type b{display:block;font:700 19px/1.2 var(--display)}
+.type span{display:block;margin-top:2px;font-size:13px;color:var(--dim)}
+.type:hover{border-color:var(--chalk)}
+.type[aria-pressed="true"]{border-color:var(--yellow);background:rgba(255,215,94,.12)}
+.type:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.field label,.field .lab{font:600 14px var(--body);color:var(--chalk)}
+.field small{color:var(--dim);font-size:13px}
+input[type=number],select,textarea{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:rgba(0,0,0,.28)}
+textarea{min-height:128px;resize:vertical;font:500 15px/1.5 ui-monospace,Menlo,Consolas,monospace}
+input[type=range]{width:100%;accent-color:var(--yellow)}
+.row{display:flex;align-items:center;gap:12px}
+.row output{min-width:2ch;font:700 22px var(--display);color:var(--yellow);font-variant-numeric:tabular-nums}
+.check{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px;cursor:pointer}
+.check input{margin-top:5px;accent-color:var(--yellow);width:18px;height:18px}
+.err{color:var(--bad);font-size:14px;margin:0 0 10px}
+.actions{margin-top:26px;display:flex;flex-wrap:wrap;align-items:center;gap:18px}
+.primary{padding:14px 30px;border:0;border-radius:999px;background:var(--yellow);color:var(--ink);font:800 24px var(--display);cursor:pointer;transition:transform .12s}
+.primary:hover{transform:translateY(-2px)}
+.ghost{padding:10px 20px;border:1.5px solid var(--line);border-radius:999px;background:transparent;cursor:pointer}
+.ghost:hover{border-color:var(--chalk)}
+.hint{margin:0;max-width:52ch;color:var(--dim);font-size:14px}
+
+/* ===== Màn chơi ===== */
+#stage{position:fixed;inset:0;background:var(--board-deep)}
+body:not([data-screen="stage"]) #stage{display:none}
+#cv{position:absolute;inset:0;display:block;touch-action:none}
+#cam{position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0}
+#hud{position:absolute;left:0;right:0;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-start;justify-content:space-between;padding-block:10px 18px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:linear-gradient(rgba(8,22,19,.88),rgba(8,22,19,.6) 70%,transparent);pointer-events:none}
+.qwrap{flex:1 1 320px;min-width:0}
+.qlabel{margin:0;font:600 12px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--yellow)}
+#qtext{margin:0;font:800 clamp(26px,4.4vw,52px)/1.05 var(--display);text-wrap:balance}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;min-height:34px}
+.chip{min-width:44px;height:34px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font:800 20px var(--display)}
+.chip.found{background:var(--ok);color:var(--ink)}
+.chip.empty{border:2px dashed rgba(243,241,231,.5)}
+.side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.stats{display:flex;gap:10px}
+.stat{min-width:96px;padding:6px 14px;border-radius:12px;background:rgba(0,0,0,.45);border:1.5px solid var(--line);text-align:center}
+.stat small{display:block;font:600 11px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.stat b{display:block;font:800 36px/1 var(--display);font-variant-numeric:tabular-nums}
+#timer.low{color:var(--bad);animation:pulse .7s infinite alternate}
+@keyframes pulse{to{transform:scale(1.08)}}
+.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;pointer-events:auto}
+.tools button{padding:5px 12px;border:1.5px solid var(--line);border-radius:999px;background:rgba(0,0,0,.45);cursor:pointer;font-size:13px}
+.tools button:hover{border-color:var(--chalk)}
+.sizetag{align-self:center;min-width:92px;text-align:center;font:600 13px var(--body);color:var(--yellow);font-variant-numeric:tabular-nums}
+#banner{position:absolute;left:0;right:0;top:46%;z-index:3;text-align:center;pointer-events:none;opacity:0;transform:translateY(-50%) scale(.8)}
+#banner.show{opacity:1;transform:translateY(-50%) scale(1);transition:opacity .2s,transform .25s cubic-bezier(.2,1.4,.4,1)}
+#banner b{display:block;font:800 clamp(56px,14vw,170px)/1 var(--display);color:var(--yellow);text-shadow:0 4px 0 rgba(0,0,0,.45)}
+#banner span{display:block;margin-top:6px;font:700 clamp(20px,3vw,34px) var(--display);text-shadow:0 2px 0 rgba(0,0,0,.5)}
+#hintbar{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:17px;background:linear-gradient(transparent,rgba(8,22,19,.85));pointer-events:none}
+#loader{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:var(--board-deep)}
+#loader p{margin:0;max-width:52ch;font-size:19px}
+#loader .spin{width:44px;height:44px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--yellow);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loader .btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+
+/* ===== Kết quả ===== */
+#end{position:fixed;inset:0;overflow:auto;padding-block:32px 48px;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));background:radial-gradient(120% 80% at 80% 0%,#1f4339 0%,var(--board) 45%,var(--board-deep) 100%)}
+body:not([data-screen="end"]) #end{display:none}
+#end h2{margin:0 0 4px;font:800 clamp(40px,7vw,72px)/1 var(--display)}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:22px 0}
+.big div{padding:14px 16px;border:1.5px solid var(--line);border-radius:14px;background:rgba(8,22,19,.38)}
+.big small{display:block;font:600 12px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.big b{font:800 44px/1.1 var(--display);color:var(--yellow);font-variant-numeric:tabular-nums}
+.mist h3{margin:18px 0 8px;font:700 22px var(--display)}
+.mist .q{margin:0 0 6px;color:var(--dim);font-size:15px}
+.mist .chips{margin:0 0 14px}
+.chip.bad{background:var(--bad);color:var(--ink);font-size:18px}
+.chip.bad i{font:600 12px var(--body);font-style:normal;margin-left:6px}
+/* ===== Chế độ 2 bạn ===== */
+.panes{display:none;width:100%;grid-template-columns:1fr 1fr;gap:12px}
+body[data-players="2"] .panes{display:grid}
+body[data-players="2"] .qwrap,body[data-players="2"] #scoreStat{display:none}
+body[data-players="2"] .side{flex-direction:row;align-items:center;justify-content:space-between;width:100%}
+.pane{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0;padding:8px 12px;border-radius:14px;background:rgba(0,0,0,.42);border:2px solid var(--blue)}
+.pane.p1{border-color:var(--pink)}
+.pane .pcol{min-width:0;flex:1}
+.pane .qlabel{color:var(--blue)}
+.pane.p1 .qlabel{color:var(--pink)}
+.pq{margin:0;font:800 clamp(20px,2.6vw,36px)/1.1 var(--display);text-wrap:balance}
+.pane .chips{margin-top:6px;min-height:30px}
+.pane .chip{min-width:38px;height:30px;font-size:18px}
+.pane .stat{min-width:78px;padding:4px 10px}
+.pane .stat b{font-size:32px}
+.vs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:22px 0}
+.vscard{min-width:0;padding:16px 18px;border:2px solid var(--blue);border-radius:16px;background:rgba(8,22,19,.38)}
+.vscard.p1{border-color:var(--pink)}
+.vscard.win{outline:4px solid var(--yellow);outline-offset:3px}
+.vscard small{font:600 12px var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.vscard b{display:block;font:800 72px/1 var(--display);color:var(--blue);font-variant-numeric:tabular-nums}
+.vscard.p1 b{color:var(--pink)}
+.vscard ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}
+.vscard li{display:flex;justify-content:space-between;gap:12px;color:var(--dim)}
+.vscard li span{color:var(--chalk);font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:640px){.panes{gap:6px}.pane{padding:6px 8px}}
+@media (prefers-reduced-motion:reduce){#banner.show{transition:none}#timer.low,#loader .spin{animation:none}}
+/* ===== Camera điện thoại (không dây) ===== */
+.phonebox{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:0 0 14px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:rgba(0,0,0,.25)}
+.phonebox .qr{background:#fff;padding:8px;border-radius:8px;line-height:0}
+.phonebox .qr svg{width:170px;height:170px;display:block}
+.phonebox .ptxt{flex:1 1 220px;min-width:0;display:grid;gap:8px;font-size:14px}
+.phonebox a{color:var(--blue);word-break:break-all}
+.pstat{display:flex;gap:8px;align-items:center;font-weight:600}
+.pstat i{width:11px;height:11px;border-radius:50%;background:var(--bad);flex:none}
+.pstat.on i{background:var(--ok)}
+body.phone>*:not(#phoneUI){display:none!important}
+#phoneUI{position:fixed;inset:0;overflow:auto;padding:14px max(14px,env(safe-area-inset-right,0px)) 24px max(14px,env(safe-area-inset-left,0px));display:grid;gap:12px;align-content:start;background:var(--board-deep)}
+#phoneUI video{width:100%;max-height:62vh;background:#000;border-radius:12px;object-fit:contain}
+#phoneUI .row2{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#phoneUI .row2 select{width:auto}
+#phoneUI .primary{font-size:20px;padding:10px 24px}
+#phoneUI .warn{color:var(--yellow);font-weight:600}
+</style>
+</head>
+<body data-screen="setup">
+
+<main id="setup">
+  <div class="wrap">
+    <p class="kicker">Trò chơi vận động trong tiết học</p>
+    <h1>Bắt Số</h1>
+    <p class="lede">Học sinh đứng trước camera. Bàn tay ảo hiện trên màn hình, bắt đúng những con số là đáp án của câu hỏi.</p>
+
+    <div class="grid">
+      <section class="card" aria-labelledby="h-content">
+        <h2 id="h-content">1. Nội dung bài</h2>
+        <div class="types" role="group" aria-label="Dạng bài">
+          <button type="button" class="type" data-type="multiple"><b>Bội của N</b><span>Tìm bội của 12</span></button>
+          <button type="button" class="type" data-type="divisor"><b>Ước của N</b><span>Tìm ước của 24</span></button>
+          <button type="button" class="type" data-type="prime"><b>Số nguyên tố</b><span>Trong khoảng 1 đến 50</span></button>
+          <button type="button" class="type" data-type="square"><b>Số chính phương</b><span>Trong khoảng 1 đến 100</span></button>
+          <button type="button" class="type" data-type="custom"><b>Tự nhập</b><span>Thầy cô gõ câu hỏi và đáp án</span></button>
+        </div>
+
+        <div class="field" id="fN">
+          <label for="n">Số N</label>
+          <input type="number" id="n" min="2" max="99" step="1">
+        </div>
+        <div class="field" id="fRange">
+          <label for="range">Tìm trong khoảng từ 1 đến</label>
+          <select id="range"></select>
+        </div>
+        <div class="field" id="fCustom">
+          <label for="custom">Câu hỏi và đáp án</label>
+          <textarea id="custom" spellcheck="false"></textarea>
+          <small>Mỗi dòng một câu, ba phần cách nhau bằng dấu gạch đứng: <b>Câu hỏi | đáp án đúng | đáp án sai</b>. Các đáp án cách nhau bằng dấu phẩy. Có thể là số, phân số hay chữ. Các câu được chơi lần lượt, hết thì quay lại câu đầu.</small>
+          <p class="err" id="customErr" hidden>Chưa đọc được câu nào. Mỗi dòng cần đủ ba phần, mỗi phần có ít nhất một đáp án.</p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-play">
+        <h2 id="h-play">2. Cách chơi</h2>
+        <div id="fCounts">
+          <div class="field">
+            <label for="correct">Số đáp án đúng trên màn hình</label>
+            <div class="row"><input type="range" id="correct" min="2" max="6" step="1"><output id="correctOut"></output></div>
+          </div>
+          <div class="field">
+            <label for="wrong">Số con số gây nhiễu</label>
+            <div class="row"><input type="range" id="wrong" min="2" max="10" step="1"><output id="wrongOut"></output></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="players">Số bạn chơi</label>
+          <select id="players"><option value="1">1 bạn</option><option value="2">2 bạn, chia đôi màn hình</option></select>
+          <small>Chế độ 2 bạn: mỗi bạn có nửa màn hình, câu hỏi và điểm riêng, chung đồng hồ. Hai bạn nhận cùng dãy câu hỏi.</small>
+        </div>
+        <div class="field">
+          <label for="time">Thời gian cho mỗi lượt chơi</label>
+          <select id="time">
+            <option value="60">1 phút</option><option value="90">1 phút 30 giây</option><option value="120">2 phút</option><option value="180">3 phút</option><option value="300">5 phút</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="grab">Cách bắt số</label>
+          <select id="grab">
+            <option value="dwell">Giữ ngón trỏ trên số khoảng 0,7 giây</option>
+            <option value="touch">Chạm vào là bắt ngay</option>
+            <option value="pinch">Chụm ngón cái và ngón trỏ</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="size">Cỡ các con số</label>
+          <div class="row"><input type="range" id="size" min="50" max="200" step="10"><output id="sizeOut"></output></div>
+          <small>Màn hình lớn hoặc học sinh đứng xa thì chọn số to hơn. Có thể đổi ngay trong lúc chơi.</small>
+        </div>
+        <div class="field">
+          <label for="speed">Tốc độ trôi của các số</label>
+          <select id="speed"><option value="slow">Chậm</option><option value="mid">Vừa</option><option value="fast">Nhanh</option></select>
+        </div>
+        <div class="field">
+          <label for="input">Điều khiển bằng</label>
+          <select id="input"><option value="camera">Camera và bàn tay</option><option value="mouse">Chuột hoặc màn hình cảm ứng (để thử)</option></select>
+        </div>
+        <div class="field" id="fCamSrc">
+          <label for="camSrc">Dùng camera nào</label>
+          <select id="camSrc"><option value="local">Camera của máy tính</option><option value="phone">Camera điện thoại (không dây)</option></select>
+        </div>
+        <div id="phonePanel" hidden>
+          <div class="phonebox">
+            <div class="qr" id="phQr" hidden></div>
+            <div class="ptxt">
+              <div class="pstat" id="phStat"><i></i><span id="phStatTxt">Đang kết nối máy chủ…</span></div>
+              <div id="phTxt"></div>
+            </div>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="showCount"><span>Cho học sinh biết còn bao nhiêu đáp án đúng</span></label>
+        <label class="check"><input type="checkbox" id="sound"><span>Bật âm thanh</span></label>
+      </section>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="primary" id="startBtn">Vào chơi</button>
+      <p class="hint">Mở bằng Chrome hoặc Edge và cho phép dùng camera. Lần đầu cần có mạng để tải bộ nhận diện bàn tay. Đặt camera ngang tầm ngực học sinh, cách khoảng 1 đến 2 mét. Chế độ 2 bạn: hai bạn đứng cạnh nhau, mỗi bạn chỉ giơ một tay.</p>
+    </div>
+  </div>
+</main>
+
+<section id="stage" aria-label="Màn chơi">
+  <canvas id="cv"></canvas>
+  <video id="cam" playsinline muted></video>
+  <div id="hud">
+    <div class="qwrap">
+      <p class="qlabel" id="qlabel">Câu hỏi</p>
+      <h2 id="qtext">Sẵn sàng chưa?</h2>
+      <div class="chips" id="progress" aria-live="polite"></div>
+    </div>
+    <div class="side">
+      <div class="stats">
+        <div class="stat" id="scoreStat"><small>Điểm</small><b id="score">0</b></div>
+        <div class="stat"><small>Thời gian</small><b id="timer">0:00</b></div>
+      </div>
+      <div class="tools">
+        <button type="button" id="bSmaller" aria-label="Số nhỏ hơn">Số nhỏ (-)</button>
+        <span class="sizetag" id="sizeTag">Cỡ số 100%</span>
+        <button type="button" id="bBigger" aria-label="Số to hơn">Số to (+)</button>
+        <button type="button" id="bPause">Tạm dừng (P)</button>
+        <button type="button" id="bSkip">Bỏ qua câu (N)</button>
+        <button type="button" id="bSound">Âm thanh (M)</button>
+        <button type="button" id="bFull">Toàn màn hình (F)</button>
+        <button type="button" id="bEnd">Kết thúc (E)</button>
+      </div>
+    </div>
+    <div class="panes" id="panes">
+      <div class="pane p0"><div class="pcol"><p class="qlabel" id="pl0">Bạn 1</p><h2 class="pq" id="pq0"></h2><div class="chips" id="pp0"></div></div><div class="stat"><small>Điểm</small><b id="ps0">0</b></div></div>
+      <div class="pane p1"><div class="pcol"><p class="qlabel" id="pl1">Bạn 2</p><h2 class="pq" id="pq1"></h2><div class="chips" id="pp1"></div></div><div class="stat"><small>Điểm</small><b id="ps1">0</b></div></div>
+    </div>
+  </div>
+  <div id="banner" aria-live="assertive"><b id="bannerMain"></b><span id="bannerSub"></span></div>
+  <div id="hintbar"></div>
+  <div id="loader">
+    <div class="spin" id="spin"></div>
+    <p id="loadMsg">Đang bật camera…</p>
+    <div class="btns" id="loadBtns" hidden>
+      <button type="button" class="primary" id="lMouse" style="font-size:20px;padding:10px 22px">Chơi bằng chuột</button>
+      <button type="button" class="ghost" id="lBack">Quay lại cài đặt</button>
+    </div>
+  </div>
+</section>
+
+<section id="end" aria-label="Kết quả">
+  <div class="wrap">
+    <p class="kicker">Hết giờ</p>
+    <h2 id="eTitle">Kết quả</h2>
+    <div class="vs" id="eVs" hidden></div>
+    <div class="big" id="eSingle">
+      <div><small>Điểm</small><b id="eScore">0</b></div>
+      <div><small>Câu hoàn thành</small><b id="eRounds">0</b></div>
+      <div><small>Số bắt đúng</small><b id="eOk">0</b></div>
+      <div><small>Số bắt nhầm</small><b id="eBad">0</b></div>
+      <div><small>Chính xác</small><b id="eAcc">0%</b></div>
+    </div>
+    <div class="mist" id="eMist"></div>
+    <div class="actions">
+      <button type="button" class="primary" id="againBtn">Chơi lại</button>
+      <button type="button" class="ghost" id="toSetup">Về cài đặt</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Chế độ điện thoại: mở bằng mã QR trên máy tính ===== -->
+<div id="phoneUI" hidden>
+  <div>
+    <p class="kicker">Camera điện thoại cho trò chơi</p>
+    <h1 style="font-size:44px;margin:2px 0 0">Bắt Số</h1>
+  </div>
+  <div class="pstat" id="pStat"><i></i><span id="pStatTxt">Đang kết nối máy chủ…</span></div>
+  <video id="pVideo" playsinline muted autoplay></video>
+  <div class="row2">
+    <button type="button" class="primary" id="pStart">Bật camera</button>
+    <button type="button" class="ghost" id="pStop" hidden>Tắt camera</button>
+    <select id="pCam" aria-label="Chọn camera"><option value="environment">Camera sau</option><option value="user">Camera trước</option></select>
+  </div>
+  <p class="hint" id="pMsg">Xoay ngang điện thoại, đặt cạnh màn chiếu, camera hướng về phía học sinh, ngang tầm ngực. Giữ trang này mở, màn hình sẽ luôn sáng. Nên dùng chung Wi-Fi với máy tính.</p>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const DISPLAY = '"Baloo 2", system-ui, sans-serif';
+const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const VER = '0.10.14';
+const DWELL = 0.7, TOUCH = 0.15;
+const COLORS = ['#ffd75e', '#ff9bb0', '#8fd0ff', '#8fe3b5', '#c9b6ff', '#ffb683'];
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+/* ---------- Camera điện thoại: hình truyền thẳng qua WebRTC, hai máy "bắt tay" qua máy chủ MQTT công cộng ---------- */
+const WEB_URL = 'https://vuongmxv2-ops.github.io/giao-tien-smart/batso/';   // trang trên mạng để điện thoại mở
+const TOPIC = 'batso-gts/v1/';
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const LIB_MQTT = ['https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js', 'https://unpkg.com/mqtt@5/dist/mqtt.min.js'];
+const LIB_QR = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js', 'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'];
+const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+const PQ = new URLSearchParams(location.search);
+const CAM_ROOM = (PQ.get('cam') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+function loadScript(srcs) {
+  return new Promise((res, rej) => {
+    let i = 0;
+    const next = () => {
+      if (i >= srcs.length) return rej(new Error('lib'));
+      const s = document.createElement('script'); s.src = srcs[i++];
+      s.onload = res; s.onerror = () => { s.remove(); next(); };
+      document.head.appendChild(s);
+    };
+    next();
+  });
+}
+const rid = n => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < n; i++) s += A[Math.random() * A.length | 0]; return s; };
+async function mqConnect(bi, sub, onMsg) {
+  if (!window.mqtt) await loadScript(LIB_MQTT);
+  return new Promise((res, rej) => {
+    const c = window.mqtt.connect(BROKERS[bi], { connectTimeout: 7000, reconnectPeriod: 2000, clean: true, clientId: 'bs' + Math.random().toString(36).slice(2, 10) });
+    let ok = false;
+    const to = setTimeout(() => { if (!ok) { c.end(true); rej(new Error('timeout')); } }, 8000);
+    c.on('connect', () => { c.subscribe(sub, { qos: 0 }); if (!ok) { ok = true; clearTimeout(to); res(c); } });
+    c.on('message', (t, b) => { try { onMsg(JSON.parse(new TextDecoder().decode(b))); } catch (e) {} });
+    c.on('error', () => {});
+  });
+}
+// gửi cả gói địa chỉ một lần (không gửi lắt nhắt), đợi tối đa ms
+const waitIce = (pc, ms) => new Promise(res => {
+  if (pc.iceGatheringState === 'complete') return res();
+  const t = setTimeout(res, ms);
+  pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+});
+if (CAM_ROOM) { phoneMode(CAM_ROOM, +PQ.get('b') || 0); return; }
+
+function phoneMode(room, bi) {
+  if (!BROKERS[bi]) bi = 0;
+  document.body.classList.add('phone'); document.title = 'Camera điện thoại · Bắt Số';
+  $('#phoneUI').hidden = false;
+  const pv = $('#pVideo');
+  let client = null, local = null, pc = null, sid = '', wake = null;
+  const setStat = (on, txt) => { $('#pStat').classList.toggle('on', on); $('#pStatTxt').textContent = txt; };
+  const pub = o => { if (client && client.connected) client.publish(TOPIC + room + '/h', JSON.stringify(o), { qos: 0 }); };
+  const refresh = () => {
+    const st = pc ? pc.connectionState : '';
+    if (!client) setStat(false, 'Đang kết nối máy chủ…');
+    else if (!client.connected) setStat(false, 'Mất mạng, đang nối lại…');
+    else if (!local) setStat(false, 'Sẵn sàng. Bấm “Bật camera”.');
+    else if (st === 'connected') setStat(true, 'Đang truyền hình sang máy tính ✓');
+    else if (st === 'connecting' || st === 'new') setStat(false, 'Đang nối với máy tính…');
+    else setStat(false, 'Chưa thấy máy tính. Trên máy tính: mở Bắt Số, chọn “Camera điện thoại”.');
+    const portrait = local && pv.videoWidth && pv.videoHeight > pv.videoWidth;
+    $('#pMsg').classList.toggle('warn', !!portrait);
+    if (portrait) $('#pMsg').textContent = 'Hãy xoay ngang điện thoại để học sinh hiện đủ trên màn chiếu.';
+  };
+  async function offer() {
+    if (!local || !client || !client.connected) return;
+    if (pc) { try { pc.close(); } catch (e) {} }
+    const my = pc = new RTCPeerConnection({ iceServers: ICE }), id = sid = rid(6);
+    local.getTracks().forEach(t => my.addTrack(t, local));
+    my.onconnectionstatechange = () => {
+      refresh();
+      if (my === pc && my.connectionState === 'failed') setTimeout(() => { if (my === pc) offer(); }, 2000);
+    };
+    try {
+      await my.setLocalDescription(await my.createOffer());
+      await waitIce(my, 2500);
+      if (my === pc && id === sid) pub({ t: 'offer', id, sdp: my.localDescription.sdp });
+    } catch (e) {}
+    refresh();
+  }
+  async function onMsg(m) {
+    if (!m) return;
+    if (m.t === 'hello') { if (local && (!pc || pc.connectionState !== 'connected')) offer(); }
+    else if (m.t === 'answer' && m.id === sid && pc && !pc.currentRemoteDescription) {
+      try { await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }); } catch (e) {}
+      refresh();
+    }
+  }
+  mqConnect(bi, TOPIC + room + '/p', onMsg).then(c => {
+    client = c;
+    c.on('close', refresh);
+    c.on('connect', () => { refresh(); if (local && (!pc || pc.connectionState !== 'connected')) offer(); });
+    refresh(); if (local) offer();
+  }).catch(() => setStat(false, 'Không kết nối được máy chủ. Kiểm tra mạng Internet (Wi-Fi hoặc 4G) rồi tải lại trang.'));
+  setInterval(refresh, 1500);
+  const keepAwake = () => { try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { wake = null; }); }).catch(() => {}); } catch (e) {} };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && local) keepAwake(); });
+  function stop(quiet) {
+    if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+    if (local) { local.getTracks().forEach(t => t.stop()); local = null; }
+    pv.srcObject = null;
+    if (wake) { try { wake.release(); } catch (e) {} wake = null; }
+    $('#pStart').hidden = false; $('#pStop').hidden = true;
+    if (!quiet) refresh();
+  }
+  async function start() {
+    stop(true);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('#pMsg').textContent = 'Trình duyệt này không cho dùng camera. Hãy mở trang bằng Chrome (Android) hoặc Safari (iPhone).'; return; }
+    try {
+      local = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: $('#pCam').value }, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30 } }, audio: false });
+    } catch (e) {
+      $('#pMsg').textContent = e && e.name === 'NotAllowedError' ? 'Chưa cho phép camera. Cho phép camera cho trang này (biểu tượng ổ khóa cạnh địa chỉ) rồi bấm lại.' : 'Không bật được camera' + (e && e.name ? ' (' + e.name + ')' : '') + '. Thử chọn camera khác.';
+      return;
+    }
+    pv.srcObject = local; pv.play().catch(() => {});
+    $('#pStart').hidden = true; $('#pStop').hidden = false;
+    keepAwake(); offer(); refresh();
+  }
+  $('#pStart').addEventListener('click', start);
+  $('#pStop').addEventListener('click', () => { stop(); pub({ t: 'bye' }); });
+  $('#pCam').addEventListener('change', () => { if (local) start(); });
+  window.addEventListener('pagehide', () => pub({ t: 'bye' }));
+  refresh();
+}
+
+/* ---------- Lưu cài đặt ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const DEFAULTS = {
+  type: 'multiple', n: 12, range: 50, time: 90, correct: 5, wrong: 7, players: 1, size: 100,
+  grab: 'dwell', speed: 'mid', input: 'camera', camSrc: 'local', showCount: true, sound: true,
+  custom: 'Tìm bội của 12 | 12, 24, 36, 48, 60 | 14, 18, 25, 30, 40, 50\nTìm ước của 20 | 1, 2, 4, 5, 10, 20 | 3, 6, 8, 12, 15, 25\nTìm số chẵn | 2, 8, 14, 20 | 3, 9, 15, 21, 27'
+};
+const cfg = Object.assign({}, DEFAULTS, store.get('batso-cfg', {}));
+const persist = () => store.set('batso-cfg', cfg);
+
+/* ---------- Tiện ích ---------- */
+const rand = (a, b) => a + Math.random() * (b - a);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const sample = (a, k) => shuffle(a.slice()).slice(0, k);
+const isPrime = n => { if (n < 2) return false; for (let i = 2; i * i <= n; i++) if (n % i === 0) return false; return true; };
+const isSquare = n => n >= 0 && Number.isInteger(Math.sqrt(n));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+/* ---------- Bộ tạo câu hỏi ---------- */
+function pickUnique(pool, k, seen) {
+  const out = [];
+  for (const v of shuffle(pool.slice())) { if (out.length >= k) break; if (!seen.has(v)) { seen.add(v); out.push(v); } }
+  return out;
+}
+function pickWrong(near, far, k, exclude) {
+  const seen = new Set(exclude);
+  const a = pickUnique(near, Math.ceil(k * 0.6), seen);
+  const b = pickUnique(far, k - a.length, seen);
+  const c = a.length + b.length < k ? pickUnique(near, k - a.length - b.length, seen) : [];
+  return a.concat(b, c);
+}
+function buildRound() {
+  const kC = cfg.correct, kW = cfg.wrong;
+  if (cfg.type === 'custom') return nextCustom();
+  if (cfg.type === 'multiple') {
+    const N = cfg.n, maxM = Math.max(kC + 4, 10), all = [];
+    for (let m = 1; m <= maxM; m++) all.push(N * m);
+    const correct = sample(all, kC), near = [], far = [];
+    all.forEach(v => [-2, -1, 1, 2].forEach(d => { const x = v + d; if (x >= 1 && x % N !== 0) near.push(x); }));
+    for (let x = 2; x <= N * maxM; x++) if (x % N !== 0) far.push(x);
+    return { q: 'Tìm các bội của ' + N, correct, wrong: pickWrong(near, far, kW, correct) };
+  }
+  if (cfg.type === 'divisor') {
+    const N = cfg.n, divs = [];
+    for (let d = 1; d <= N; d++) if (N % d === 0) divs.push(d);
+    const correct = sample(divs, Math.min(kC, divs.length)), near = [], far = [], hi = Math.max(N + 8, 20);
+    divs.forEach(d => [-1, 1].forEach(s => { const x = d + s; if (x >= 1 && N % x !== 0) near.push(x); }));
+    for (let x = 1; x <= hi; x++) if (N % x !== 0) far.push(x);
+    return { q: 'Tìm các ước của ' + N, correct, wrong: pickWrong(near, far, kW, correct) };
+  }
+  if (cfg.type === 'prime') {
+    const M = cfg.range, primes = [], comps = [];
+    for (let x = 1; x <= M; x++) (isPrime(x) ? primes : comps).push(x);
+    const correct = sample(primes, kC);
+    const near = comps.filter(x => x > 1 && x % 2 === 1).concat([1]);
+    return { q: 'Tìm các số nguyên tố', correct, wrong: pickWrong(near, comps, kW, correct) };
+  }
+  const M = cfg.range, sq = [], non = [];
+  for (let x = 1; x <= M; x++) (isSquare(x) ? sq : non).push(x);
+  const correct = sample(sq, Math.min(kC, sq.length)), near = [];
+  sq.forEach(v => [-2, -1, 1, 2].forEach(d => { const x = v + d; if (x >= 2 && x <= M && !isSquare(x)) near.push(x); }));
+  return { q: 'Tìm các số chính phương', correct, wrong: pickWrong(near, non, kW, correct) };
+}
+function parseCustom(text) {
+  const split = s => s.split(/[,;]/).map(x => x.trim()).filter(Boolean);
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const p = l.split('|').map(s => s.trim());
+    if (p.length < 3 || !p[0]) return null;
+    const c = split(p[1]);
+    const w = split(p[2]).filter(x => !c.includes(x));
+    return c.length && w.length ? { q: p[0], correct: c, wrong: w } : null;
+  }).filter(Boolean);
+}
+let customRounds = [], customIdx = 0;
+const nextCustom = () => { const r = customRounds[customIdx % customRounds.length]; customIdx++; return r; };
+
+/* ---------- Màn cài đặt ---------- */
+const RANGES = { prime: [30, 50, 100], square: [100, 150, 200] };
+function fillRange() {
+  const list = RANGES[cfg.type] || RANGES.prime, sel = $('#range');
+  if (!list.includes(cfg.range)) cfg.range = list[1];
+  sel.innerHTML = list.map(v => `<option value="${v}">${v}</option>`).join('');
+  sel.value = cfg.range;
+}
+function setType(t) {
+  cfg.type = t;
+  $$('.type').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === t)));
+  $('#fN').hidden = !(t === 'multiple' || t === 'divisor');
+  $('#fRange').hidden = !(t === 'prime' || t === 'square');
+  $('#fCustom').hidden = t !== 'custom';
+  $('#fCounts').hidden = t === 'custom';
+  fillRange(); persist();
+}
+function bindSetup() {
+  $$('.type').forEach(b => b.addEventListener('click', () => setType(b.dataset.type)));
+  const num = ['n', 'range', 'time', 'correct', 'wrong', 'players', 'size'];
+  [...num, 'custom', 'grab', 'speed', 'input', 'camSrc'].forEach(k => {
+    const el = $('#' + k);
+    if (k !== 'range') el.value = cfg[k];
+    el.addEventListener('input', () => { cfg[k] = num.includes(k) ? Number(el.value) : el.value; syncOut(); persist(); });
+  });
+  $('#n').addEventListener('change', e => { cfg.n = Math.min(99, Math.max(2, Math.round(cfg.n) || 12)); e.target.value = cfg.n; persist(); });
+  ['showCount', 'sound'].forEach(k => {
+    const el = $('#' + k); el.checked = !!cfg[k];
+    el.addEventListener('change', () => { cfg[k] = el.checked; persist(); });
+  });
+  syncOut(); setType(cfg.type);
+}
+function syncOut() { $('#correctOut').textContent = cfg.correct; $('#wrongOut').textContent = cfg.wrong; $('#sizeOut').textContent = cfg.size + '%'; }
+
+/* ---------- Canvas và camera ---------- */
+const canvas = $('#cv'), ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }), video = $('#cam');
+let W = 0, H = 0, dpr = 1, topH = 120, view = null;
+let stream = null, handLandmarker = null, lastVT = -1, lastHandT = 0, delegateUsed = '', detectEma = 0, skipFlip = false;
+let pointers = [];
+const ptrs = new Map();
+
+function resize() {
+  dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+async function startCamera() {
+  if (stream) return;
+  if (cfg.camSrc === 'phone') {
+    if (!phoneLive()) throw Object.assign(new Error('phone'), { kind: 'phone' });
+    stream = remoteStream; video.srcObject = stream;
+    await video.play().catch(() => {});
+    if (!video.videoWidth) await new Promise(r => { video.onloadedmetadata = r; setTimeout(r, 3000); });
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('api'), { kind: 'api' });
+  stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 30 }, facingMode: 'user' }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+}
+function stopCamera() {
+  if (stream && stream !== remoteStream) stream.getTracks().forEach(t => t.stop());   // hình điện thoại vẫn giữ kết nối
+  stream = null; video.srcObject = null; view = null; pointers = []; lastVT = -1; workerBusy = false;
+}
+async function loadModel() {
+  if (handLandmarker) return;
+  let mod;
+  try {
+    mod = await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`);
+    const fileset = await mod.FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`);
+    const make = delegate => mod.HandLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: MODEL_URL, delegate }, runningMode: 'VIDEO', numHands: 2,
+      minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5
+    });
+    try { handLandmarker = await make('GPU'); delegateUsed = 'GPU'; } catch (e) { handLandmarker = await make('CPU'); delegateUsed = 'CPU'; }
+  } catch (e) { throw Object.assign(e, { kind: 'model' }); }
+}
+function computeView() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) { view = null; return; }
+  const s = Math.max(W / vw, H / vh);
+  view = { vw, vh, s, dw: vw * s, dh: vh * s, ox: (W - vw * s) / 2, oy: (H - vh * s) / 2 };
+}
+const mapPt = l => ({ x: W - view.ox - l.x * view.dw, y: view.oy + l.y * view.dh });
+
+function applyHands(res) {
+  const hands = res.landmarks || [];
+  if (!hands.length) { if (performance.now() - lastHandT > 160) pointers = []; return; }
+  const prev = pointers, next = [];
+  hands.forEach(lm => {
+    const tpts = lm.map(mapPt);
+    const hs = Math.hypot(tpts[0].x - tpts[9].x, tpts[0].y - tpts[9].y) || 1;
+    const pd = Math.hypot(tpts[4].x - tpts[8].x, tpts[4].y - tpts[8].y);
+    let tx = tpts[8].x, ty = tpts[8].y;
+    if (cfg.grab === 'pinch') { tx = (tpts[4].x + tpts[8].x) / 2; ty = (tpts[4].y + tpts[8].y) / 2; }
+    let m = null, best = 220;
+    prev.forEach(p => { if (p.used || !p.tpts) return; const d = Math.hypot(p.tx - tx, p.ty - ty); if (d < best) { best = d; m = p; } });
+    if (m) {
+      m.used = true;
+      next.push({ x: m.x, y: m.y, tx, ty, pinch: m.pinch ? pd < hs * 0.45 : pd < hs * 0.3, pts: m.pts, tpts });
+    } else {
+      next.push({ x: tx, y: ty, tx, ty, pinch: pd < hs * 0.3, pts: tpts.map(q => ({ x: q.x, y: q.y })), tpts });
+    }
+  });
+  pointers = next; lastHandT = performance.now();
+}
+
+/* ---------- Nhận diện ở luồng riêng ---------- */
+const WORKER_SRC = `
+self.exports = {};
+let landmarker = null;
+self.onmessage = async (e) => {
+  const m = e.data;
+  if (m.type === 'init') {
+    try {
+      importScripts(m.base + '/vision_bundle.cjs');
+      const lib = self.exports;
+      const fileset = await lib.FilesetResolver.forVisionTasks(m.base + '/wasm');
+      const make = d => lib.HandLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: m.model, delegate: d }, runningMode: 'VIDEO', numHands: 2,
+        minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5
+      });
+      let d = 'GPU';
+      try { landmarker = await make('GPU'); } catch (err) { d = 'CPU'; landmarker = await make('CPU'); }
+      self.postMessage({ type: 'ready', delegate: d });
+    } catch (err) { self.postMessage({ type: 'error', message: String((err && err.message) || err) }); }
+  } else if (m.type === 'frame') {
+    let res = null; const t0 = performance.now();
+    if (landmarker) { try { res = landmarker.detectForVideo(m.bitmap, m.ts); } catch (err) {} }
+    m.bitmap.close();
+    self.postMessage({ type: 'result', landmarks: res ? res.landmarks : [], ms: performance.now() - t0 });
+  }
+};`;
+let worker = null, workerReady = false, workerBusy = false, busySince = 0, workerFails = 0, lastTs = 0;
+function initWorker() {
+  return new Promise((resolve, reject) => {
+    let w, done = false, timer = 0;
+    const fail = err => { if (done) return; done = true; clearTimeout(timer); try { w.terminate(); } catch (e) {} reject(err); };
+    try { w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }))); } catch (err) { reject(err); return; }
+    timer = setTimeout(() => fail(new Error('timeout')), 25000);
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.type === 'ready' && !done) {
+        done = true; clearTimeout(timer); worker = w; workerReady = true; workerBusy = false;
+        delegateUsed = m.delegate + ', luồng riêng';
+        w.onmessage = onWorkerMsg; resolve();
+      } else if (m.type === 'error') fail(new Error(m.message));
+    };
+    w.onerror = () => fail(new Error('worker'));
+    w.postMessage({ type: 'init', base: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + VER, model: MODEL_URL });
+  });
+}
+function onWorkerMsg(e) {
+  const m = e.data;
+  if (m.type !== 'result') return;
+  workerBusy = false; workerFails = 0;
+  detectEma = detectEma ? detectEma * 0.9 + m.ms * 0.1 : m.ms;
+  if (view) applyHands({ landmarks: m.landmarks });
+}
+function sendFrame(ts) {
+  const vw = video.videoWidth, vh = video.videoHeight, rw = 480, rh = Math.max(2, Math.round(480 * vh / vw));
+  createImageBitmap(video, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'low' })
+    .then(bmp => { if (!worker) { bmp.close(); workerBusy = false; return; } worker.postMessage({ type: 'frame', bitmap: bmp, ts }, [bmp]); })
+    .catch(() => { workerBusy = false; });
+}
+const smallCv = document.createElement('canvas');
+function detectMain(now) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  smallCv.width = 480; smallCv.height = Math.max(2, Math.round(480 * vh / vw));
+  smallCv.getContext('2d').drawImage(video, 0, 0, smallCv.width, smallCv.height);
+  return handLandmarker.detectForVideo(smallCv, now);
+}
+
+/* ---------- Âm thanh ---------- */
+let ac = null;
+function initAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }
+function tone(f, d, type = 'sine', v = 0.12, delay = 0) {
+  if (!ac || !cfg.sound) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+}
+const sfx = {
+  ok() { tone(660, 0.12, 'triangle'); tone(880, 0.16, 'triangle', 0.12, 0.09); },
+  bad() { tone(170, 0.28, 'sawtooth', 0.08); },
+  done() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.12, i * 0.1)); },
+  tick() { tone(520, 0.08, 'square', 0.05); },
+  go() { tone(880, 0.35, 'triangle'); }
+};
+
+/* ---------- Trạng thái trò chơi ---------- */
+const G = { state: 'idle', paused: false, sides: [], particles: [], floaters: [], timeLeft: 0, countT: 0, lastTick: 0 };
+let seq = [];
+const nP = () => (cfg.players === 2 ? 2 : 1);
+const regionOf = i => (nP() === 2 ? { x0: i * W / 2, x1: (i + 1) * W / 2 } : { x0: 0, x1: W });
+const roundAt = i => { while (seq.length <= i) seq.push(buildRound()); return seq[i]; };
+function newSide(i) {
+  return { i, score: 0, idx: -1, round: null, found: [], bubbles: [], phase: 'active', phaseT: 0, roundsDone: 0, caught: 0, mistakes: [], flash: 0, ready: false, msg: null, shown: null };
+}
+function resetGame() {
+  seq = []; customIdx = 0;
+  Object.assign(G, {
+    state: 'idle', paused: false, sides: Array.from({ length: nP() }, (_, i) => newSide(i)),
+    particles: [], floaters: [], timeLeft: cfg.time, countT: 0, lastTick: 0
+  });
+}
+const el = {
+  timer: $('#timer'), banner: $('#banner'), bMain: $('#bannerMain'), bSub: $('#bannerSub'), hint: $('#hintbar'), hud: $('#hud'),
+  loader: $('#loader'), loadMsg: $('#loadMsg'), loadBtns: $('#loadBtns'), spin: $('#spin'), bPause: $('#bPause')
+};
+const UI = {
+  one: { label: $('#qlabel'), q: $('#qtext'), prog: $('#progress'), score: $('#score') },
+  two: [0, 1].map(i => ({ label: $('#pl' + i), q: $('#pq' + i), prog: $('#pp' + i), score: $('#ps' + i) }))
+};
+const ui = i => (nP() === 2 ? UI.two[i] : UI.one);
+let bannerTimer = 0;
+function banner(main, sub = '', ms = 0) {
+  el.bMain.textContent = main; el.bSub.textContent = sub; el.banner.classList.add('show');
+  clearTimeout(bannerTimer);
+  if (ms) bannerTimer = setTimeout(() => el.banner.classList.remove('show'), ms);
+}
+const hideBanner = () => { clearTimeout(bannerTimer); el.banner.classList.remove('show'); };
+function setText(s, label, text) {
+  const u = ui(s.i);
+  u.label.textContent = nP() === 2 ? 'Bạn ' + (s.i + 1) : label;
+  u.q.textContent = text;
+}
+function renderProgress(s) {
+  const u = ui(s.i);
+  if (!s.round) { u.prog.innerHTML = ''; return; }
+  let h = s.found.map(l => `<span class="chip found">${esc(l)}</span>`).join('');
+  if (cfg.showCount) for (let i = s.found.length; i < s.round.correct.length; i++) h += '<span class="chip empty"></span>';
+  u.prog.innerHTML = h;
+}
+let hudTime = null, hudLow = null;
+function renderHud() {
+  G.sides.forEach(s => { if (s.shown !== s.score) { s.shown = s.score; ui(s.i).score.textContent = s.score; } });
+  const t = fmt(G.timeLeft);
+  if (hudTime !== t) { hudTime = t; el.timer.textContent = t; }
+  const low = G.state === 'play' && G.timeLeft <= 10;
+  if (hudLow !== low) { hudLow = low; el.timer.classList.toggle('low', low); }
+}
+
+/* ---------- Bong bóng ---------- */
+function baseRadius(i, n) {
+  const g = regionOf(i), rw = g.x1 - g.x0, rh = H - topH;
+  const f = cfg.size / 100;
+  const base = Math.max(30, Math.min(78, Math.min(rw, rh) * 0.085)) * f;
+  if (!n) return base;
+  return Math.max(20, Math.min(base, Math.sqrt(0.3 * rw * rh / (Math.PI * n)) * Math.max(1, f)));
+}
+function speedPx() { return { slow: 28, mid: 48, fast: 80 }[cfg.speed] * (Math.min(W, H) / 720); }
+function makeBubble(label, ok, r, x, y) {
+  const a = rand(0, Math.PI * 2), v = speedPx() * rand(0.6, 1.2);
+  return { label: String(label), ok, r, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, color: COLORS[Math.floor(Math.random() * COLORS.length)],
+    hover: 0, cool: 0, gone: false, pop: 0, t: 0, fade: 0, phase: rand(0, 6.28), start: false };
+}
+function layoutBubbles(items, i) {
+  const g = regionOf(i), base = baseRadius(i, items.length), out = [];
+  for (const it of items) {
+    const rel = it.label.length > 6 ? 1.3 : it.label.length > 4 ? 1.12 : 1, r = base * rel;
+    let x = (g.x0 + g.x1) / 2, y = (topH + H) / 2, tries = 0, ok = false;
+    while (!ok && tries++ < 250) {
+      x = rand(g.x0 + r + 8, Math.max(g.x0 + r + 9, g.x1 - r - 8)); y = rand(topH + r + 8, Math.max(topH + r + 9, H - r - 8));
+      ok = out.every(o => Math.hypot(o.x - x, o.y - y) > o.r + r + 10);
+    }
+    const nb = makeBubble(it.label, it.ok, r, x, y); nb.rel = rel; out.push(nb);
+  }
+  return out;
+}
+function moveBubbles(s, dt) {
+  const g = regionOf(s.i), bs = s.bubbles;
+  for (const b of bs) {
+    b.t = Math.min(1, b.t + dt * 3);
+    if (b.cool > 0) b.cool = Math.max(0, b.cool - dt);
+    if (b.gone) { b.pop += dt * 3; continue; }
+    if (s.phase === 'done' && !b.ok) b.fade += dt * 1.6;
+    b.phase += dt * 1.4;
+    b.x += b.vx * dt; b.y += b.vy * dt + Math.sin(b.phase) * 6 * dt;
+    if (b.x < g.x0 + b.r) { b.x = g.x0 + b.r; b.vx = Math.abs(b.vx); }
+    if (b.x > g.x1 - b.r) { b.x = g.x1 - b.r; b.vx = -Math.abs(b.vx); }
+    if (b.y < topH + b.r) { b.y = topH + b.r; b.vy = Math.abs(b.vy); }
+    if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy); }
+  }
+  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+    const a = bs[i], c = bs[j]; if (a.gone || c.gone) continue;
+    const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy) || 0.01, min = a.r + c.r + 6;
+    if (d < min) {
+      const nx = dx / d, ny = dy / d, push = (min - d) / 2;
+      a.x -= nx * push; a.y -= ny * push; c.x += nx * push; c.y += ny * push;
+      const va = a.vx * nx + a.vy * ny, vc = c.vx * nx + c.vy * ny;
+      if (va - vc > 0) { a.vx += (vc - va) * nx; a.vy += (vc - va) * ny; c.vx += (va - vc) * nx; c.vy += (va - vc) * ny; }
+    }
+  }
+  s.bubbles = bs.filter(b => !(b.gone && b.pop >= 1) && !(b.fade >= 1));
+}
+function applySize() {
+  G.sides.forEach(s => {
+    const g = regionOf(s.i), n = s.round ? s.round.correct.length + s.round.wrong.length : 0;
+    s.bubbles.forEach(b => {
+      b.r = b.start ? Math.min(baseRadius(s.i) * 1.9, (g.x1 - g.x0) * 0.4) : baseRadius(s.i, n) * (b.rel || 1);
+      b.sprite = null;
+    });
+  });
+}
+function changeSize(d) {
+  const v = Math.min(200, Math.max(50, Math.round((cfg.size + d) / 10) * 10));
+  if (v === cfg.size) return;
+  cfg.size = v; $('#size').value = v; syncOut(); showSize(); persist(); applySize();
+}
+function showSize() { $('#sizeTag').textContent = 'Cỡ số ' + cfg.size + '%'; }
+function burst(x, y, color) {
+  for (let i = 0; i < 16; i++) {
+    const a = rand(0, 6.28), v = rand(80, 260);
+    G.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.7, max: 0.7, color });
+  }
+}
+const floater = (x, y, text, color) => G.floaters.push({ x, y, text, color, t: 0 });
+
+/* ---------- Luật chơi ---------- */
+const SIDE_COLOR = ['#8fd0ff', '#ff9bb0'];
+function beginReady() {
+  resetGame();
+  document.body.dataset.players = String(nP());
+  G.state = 'ready';
+  G.sides.forEach(s => {
+    const g = regionOf(s.i), r = Math.min(baseRadius(s.i) * 1.9, (g.x1 - g.x0) * 0.4);
+    const b = makeBubble(nP() === 2 ? 'SẴN SÀNG' : 'BẮT ĐẦU', true, r, (g.x0 + g.x1) / 2, topH + (H - topH) / 2);
+    b.start = true; b.color = nP() === 2 ? SIDE_COLOR[s.i] : '#ffd75e';
+    s.bubbles = [b];
+    setText(s, 'Chuẩn bị', 'Sẵn sàng chưa?');
+    renderProgress(s);
+  });
+  renderHud(); hideBanner();
+  el.loader.hidden = true;
+}
+function startCount() {
+  G.state = 'count'; G.countT = 3; G.lastTick = 4;
+  G.sides.forEach(s => { s.bubbles = []; setText(s, 'Chuẩn bị', 'Chuẩn bị…'); });
+}
+function startRound(s) {
+  s.idx++; s.round = roundAt(s.idx); s.found = []; s.phase = 'active'; s.msg = null;
+  const items = s.round.correct.map(l => ({ label: l, ok: true })).concat(s.round.wrong.map(l => ({ label: l, ok: false })));
+  s.bubbles = layoutBubbles(shuffle(items), s.i);
+  setText(s, 'Câu hỏi', s.round.q);
+  renderProgress(s);
+}
+function capture(s, b) {
+  if (b.start) {
+    sfx.go(); burst(b.x, b.y, b.color);
+    if (nP() === 1) { startCount(); return; }
+    s.ready = true; s.bubbles = [];
+    if (G.sides.every(x => x.ready)) startCount();
+    return;
+  }
+  if (b.ok) {
+    b.gone = true; b.pop = 0; s.score += 10; s.caught++; s.found.push(b.label);
+    burst(b.x, b.y, b.color); floater(b.x, b.y - b.r, '+10', '#8fe3b5'); sfx.ok(); renderProgress(s); renderHud();
+    if (s.found.length === s.round.correct.length) roundComplete(s);
+  } else {
+    b.cool = 1.4; b.hover = 0; s.score = Math.max(0, s.score - 5); s.flash = 0.3;
+    s.mistakes.push({ q: s.round.q, label: b.label });
+    floater(b.x, b.y - b.r, '-5', '#ff6b6b'); sfx.bad(); renderHud();
+  }
+}
+function roundComplete(s) {
+  s.phase = 'done'; s.phaseT = 1.7; s.score += 20; s.roundsDone++;
+  s.msg = { text: 'Hoàn thành!', sub: '+20 điểm thưởng', t: 0 };
+  sfx.done(); renderHud();
+}
+function handleCapture(s, dt) {
+  const need = cfg.grab === 'dwell' ? DWELL : TOUCH;
+  const g = regionOf(s.i);
+  const ps = nP() === 2 ? pointers.filter(p => p.x >= g.x0 && p.x < g.x1) : pointers;
+  for (const b of s.bubbles) {
+    if (b.gone || b.cool > 0 || b.t < 0.6) { b.hover = Math.max(0, b.hover - dt); continue; }
+    let hov = false, pin = false;
+    for (const p of ps) if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r + 10) { hov = true; if (p.pinch) pin = true; }
+    b.hover = hov ? b.hover + dt : Math.max(0, b.hover - dt * 2.5);
+    let hit;
+    if (cfg.input === 'mouse') hit = hov && (pin || (cfg.grab !== 'pinch' && b.hover >= need));
+    else hit = cfg.grab === 'pinch' ? hov && pin : b.hover >= need;
+    if (hit) { capture(s, b); if (G.state !== 'play' && G.state !== 'ready') break; if (s.ready) break; }
+  }
+}
+function update(dt) {
+  if (cfg.input === 'mouse') {
+    pointers = [];
+    for (const [id, p] of ptrs) {
+      pointers.push({ x: p.x, y: p.y, pinch: p.down, pts: null });
+      p.seen = true;
+      if (p.release) { p.release = false; if (p.touch) ptrs.delete(id); else p.down = false; }
+    }
+  }
+  const k = 1 - Math.exp(-dt * 22);
+  for (const p of pointers) {
+    if (!p.tpts) continue;
+    p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
+    for (let i = 0; i < p.pts.length; i++) { const a = p.pts[i], b = p.tpts[i]; a.x += (b.x - a.x) * k; a.y += (b.y - a.y) * k; }
+  }
+  if (!G.paused) {
+    if (G.state === 'ready' || G.state === 'play' || G.state === 'count') G.sides.forEach(s => moveBubbles(s, dt));
+    if (G.state === 'count') {
+      G.countT -= dt;
+      const n = Math.ceil(G.countT);
+      if (n >= 1) { if (n !== G.lastTick) { G.lastTick = n; sfx.tick(); } banner(String(n), 'Đưa tay lên khung hình', 0); }
+      else { hideBanner(); G.state = 'play'; G.sides.forEach(s => startRound(s)); renderHud(); }
+    } else if (G.state === 'play') {
+      G.timeLeft -= dt; renderHud();
+      if (G.timeLeft <= 0) { endGame(); return; }
+      G.sides.forEach(s => {
+        if (s.phase === 'done') { s.phaseT -= dt; if (s.phaseT <= 0) startRound(s); }
+        else handleCapture(s, dt);
+      });
+    } else if (G.state === 'ready') G.sides.forEach(s => { if (!s.ready) handleCapture(s, dt); });
+  }
+  G.particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.life -= dt; });
+  G.particles = G.particles.filter(p => p.life > 0);
+  G.floaters.forEach(f => { f.t += dt; f.y -= 60 * dt; });
+  G.floaters = G.floaters.filter(f => f.t < 1);
+  G.sides.forEach(s => { s.flash = Math.max(0, s.flash - dt); if (s.msg) { s.msg.t += dt; if (s.msg.t > 1.5) s.msg = null; } });
+  updateHint();
+}
+let hintText = null;
+function updateHint() {
+  let t = '';
+  const two = nP() === 2;
+  const how = { dwell: 'Giữ ngón trỏ trên số khoảng 0,7 giây để bắt.', touch: 'Chạm ngón trỏ vào số để bắt.', pinch: 'Đặt tay lên số rồi chụm ngón cái và ngón trỏ để bắt.' }[cfg.grab];
+  if (G.state === 'ready') {
+    if (cfg.input === 'camera' && !pointers.length) t = 'Chưa thấy bàn tay. ' + (two ? 'Hai bạn đứng cạnh nhau, mỗi bạn giơ một tay lên trước camera.' : 'Giơ tay lên trước camera, lòng bàn tay hướng vào màn hình.');
+    else t = how + (two ? ' Mỗi bạn bắt bong bóng SẴN SÀNG ở nửa màn hình của mình (hoặc nhấn Enter để vào chơi).' : ' Bắt bong bóng BẮT ĐẦU để vào chơi (hoặc nhấn Enter).');
+  } else if (G.state === 'play' && G.paused) t = 'Đang tạm dừng. Nhấn P để chơi tiếp.';
+  if (G.state === 'ready' && cfg.input === 'camera' && delegateUsed) t += '  [Bộ nhận diện: ' + delegateUsed + ']';
+  if (t !== hintText) { hintText = t; el.hint.textContent = t; el.hint.hidden = !t; }
+}
+const accOf = s => { const tot = s.caught + s.mistakes.length; return tot ? Math.round(s.caught / tot * 100) : 0; };
+function mistakesHtml(sides) {
+  let h = '';
+  sides.forEach(s => {
+    const by = new Map();
+    s.mistakes.forEach(m => { if (!by.has(m.q)) by.set(m.q, new Map()); const mm = by.get(m.q); mm.set(m.label, (mm.get(m.label) || 0) + 1); });
+    if (!by.size) return;
+    h += `<h3>${sides.length > 1 ? 'Bạn ' + (s.i + 1) + ': n' : 'N'}hững số bị bắt nhầm, để cả lớp cùng bàn lại</h3>`;
+    by.forEach((mm, q) => {
+      h += `<p class="q">${esc(q)}</p><div class="chips">` + [...mm].sort((a, b) => b[1] - a[1]).map(([l, c]) => `<span class="chip bad">${esc(l)}${c > 1 ? `<i>×${c}</i>` : ''}</span>`).join('') + '</div>';
+    });
+  });
+  return h || '<h3>Không có số nào bị bắt nhầm.</h3>';
+}
+function endGame() {
+  G.state = 'over'; hideBanner();
+  const two = G.sides.length === 2;
+  $('#eSingle').hidden = two; $('#eVs').hidden = !two;
+  if (!two) {
+    const s = G.sides[0];
+    $('#eTitle').textContent = 'Kết quả';
+    $('#eScore').textContent = s.score; $('#eRounds').textContent = s.roundsDone;
+    $('#eOk').textContent = s.caught; $('#eBad').textContent = s.mistakes.length; $('#eAcc').textContent = accOf(s) + '%';
+  } else {
+    const [a, b] = G.sides, win = a.score === b.score ? -1 : (a.score > b.score ? 0 : 1);
+    $('#eTitle').textContent = win < 0 ? 'Hòa!' : 'Bạn ' + (win + 1) + ' thắng!';
+    $('#eVs').innerHTML = G.sides.map(s => `<div class="vscard p${s.i}${win === s.i ? ' win' : ''}"><small>Bạn ${s.i + 1}${win === s.i ? ' · thắng' : ''}</small><b>${s.score}</b><ul>`
+      + `<li>Câu hoàn thành<span>${s.roundsDone}</span></li><li>Số bắt đúng<span>${s.caught}</span></li><li>Số bắt nhầm<span>${s.mistakes.length}</span></li><li>Chính xác<span>${accOf(s)}%</span></li></ul></div>`).join('');
+  }
+  $('#eMist').innerHTML = mistakesHtml(G.sides);
+  document.body.dataset.screen = 'end';
+}
+
+/* ---------- Vẽ ---------- */
+function drawBackdrop() {
+  const got = cfg.input === 'camera' && stream && video.videoWidth;
+  if (got) {
+    computeView();
+    ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1);
+    ctx.drawImage(video, view.ox, view.oy, view.dw, view.dh);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(10,28,24,.32)'; ctx.fillRect(0, 0, W, H);
+  } else {
+    const g = ctx.createRadialGradient(W * .3, H * .1, 0, W * .5, H * .5, Math.max(W, H));
+    g.addColorStop(0, '#24493f'); g.addColorStop(1, '#0d201c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+}
+function bubbleSprite(b) {
+  const pad = 10, size = Math.ceil((b.r + pad) * 2), c = document.createElement('canvas');
+  c.width = Math.round(size * dpr); c.height = Math.round(size * dpr);
+  const x = c.getContext('2d'); x.scale(dpr, dpr); x.translate(size / 2, size / 2);
+  const r = b.r;
+  x.beginPath(); x.arc(0, 6, r, 0, 6.2832); x.fillStyle = 'rgba(0,0,0,.28)'; x.fill();
+  const g = x.createRadialGradient(-r * .3, -r * .35, r * .1, 0, 0, r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(.25, b.color); g.addColorStop(1, b.color);
+  x.beginPath(); x.arc(0, 0, r, 0, 6.2832); x.fillStyle = g; x.fill();
+  x.lineWidth = 4; x.strokeStyle = 'rgba(255,255,255,.85)'; x.stroke();
+  let fs = r * (b.start ? 0.5 : 0.95);
+  x.font = `800 ${fs}px ${DISPLAY}`;
+  while (x.measureText(b.label).width > r * 1.64 && fs > 12) { fs -= 2; x.font = `800 ${fs}px ${DISPLAY}`; }
+  x.fillStyle = '#10241f'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.fillText(b.label, 0, fs * 0.34);
+  b.sprite = c; b.spriteSize = size;
+}
+function drawBubble(b) {
+  const ease = t => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+  let sc = ease(b.t), alpha = 1;
+  if (b.gone) { sc *= 1 + b.pop * 0.6; alpha = 1 - b.pop; }
+  if (b.fade > 0) alpha = 1 - b.fade;
+  if (alpha <= 0) return;
+  if (!b.sprite) bubbleSprite(b);
+  const sx = b.cool > 0 ? Math.sin(performance.now() / 28) * 6 * Math.min(1, b.cool) : 0;
+  ctx.save(); ctx.globalAlpha = Math.max(0, alpha); ctx.translate(b.x + sx, b.y); ctx.scale(sc, sc);
+  const r = b.r, s = b.spriteSize;
+  ctx.drawImage(b.sprite, -s / 2, -s / 2, s, s);
+  if (b.cool > 0) {
+    ctx.globalAlpha = Math.max(0, alpha) * 0.6;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.2832); ctx.fillStyle = '#ff4d4d'; ctx.fill();
+    ctx.globalAlpha = Math.max(0, alpha);
+  }
+  if (b.hover > 0) {
+    const need = cfg.grab === 'dwell' ? DWELL : cfg.grab === 'touch' ? TOUCH : 0.5;
+    const p = Math.min(1, b.hover / need);
+    ctx.beginPath(); ctx.arc(0, 0, r + 8, -Math.PI / 2, -Math.PI / 2 + p * 6.2832);
+    ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+  }
+  ctx.restore();
+}
+const sideCol = x => (nP() === 2 ? (x < W / 2 ? SIDE_COLOR[0] : SIDE_COLOR[1]) : '#ffd75e');
+function drawHands() {
+  for (const p of pointers) {
+    const col = sideCol(p.x);
+    if (p.pts) {
+      ctx.save(); ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(243,241,231,.7)';
+      ctx.beginPath(); BONES.forEach(([a, c]) => { ctx.moveTo(p.pts[a].x, p.pts[a].y); ctx.lineTo(p.pts[c].x, p.pts[c].y); }); ctx.stroke();
+      ctx.fillStyle = 'rgba(243,241,231,.9)';
+      p.pts.forEach(q => { ctx.beginPath(); ctx.arc(q.x, q.y, 4, 0, 6.2832); ctx.fill(); });
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 6.2832);
+    ctx.lineWidth = 5; ctx.strokeStyle = col; ctx.stroke();
+    if (p.pinch) { ctx.globalAlpha = 0.85; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 6.2832); ctx.fillStyle = col; ctx.fill();
+    ctx.restore();
+  }
+}
+function drawSplit() {
+  if (nP() !== 2) return;
+  ctx.fillStyle = 'rgba(143,208,255,.07)'; ctx.fillRect(0, 0, W / 2, H);
+  ctx.fillStyle = 'rgba(255,155,176,.07)'; ctx.fillRect(W / 2, 0, W / 2, H);
+  ctx.save(); ctx.setLineDash([14, 12]); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(243,241,231,.75)';
+  ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke(); ctx.restore();
+}
+function bigText(text, cx, cy, fs, color) {
+  ctx.font = `800 ${fs}px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, fs * 0.08); ctx.strokeStyle = 'rgba(0,0,0,.55)';
+  ctx.strokeText(text, cx, cy); ctx.fillStyle = color; ctx.fillText(text, cx, cy);
+}
+function drawFx() {
+  G.particles.forEach(p => { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 6.2832); ctx.fill(); });
+  ctx.globalAlpha = 1;
+  G.floaters.forEach(f => {
+    ctx.globalAlpha = 1 - f.t; ctx.font = `800 44px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.strokeText(f.text, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+  });
+  ctx.globalAlpha = 1;
+  G.sides.forEach(s => {
+    const g = regionOf(s.i), cx = (g.x0 + g.x1) / 2, cy = topH + (H - topH) / 2;
+    if (s.flash > 0) { ctx.fillStyle = `rgba(255,70,70,${s.flash * 0.5})`; ctx.fillRect(g.x0, 0, g.x1 - g.x0, H); }
+    const fs = Math.max(30, Math.min(110, (g.x1 - g.x0) * 0.1));
+    if (s.msg) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, s.msg.t * 6, (1.5 - s.msg.t) * 3));
+      bigText(s.msg.text, cx, cy, fs, '#ffd75e'); bigText(s.msg.sub, cx, cy + fs * 0.7, fs * 0.36, '#f3f1e7');
+      ctx.globalAlpha = 1;
+    }
+    if (G.state === 'ready' && s.ready) {
+      bigText('Đã sẵn sàng', cx, cy, fs * 0.8, SIDE_COLOR[s.i]); bigText('Chờ bạn kia…', cx, cy + fs * 0.6, fs * 0.36, '#f3f1e7');
+    }
+  });
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawBackdrop();
+  drawSplit();
+  G.sides.forEach(s => s.bubbles.forEach(drawBubble));
+  drawFx();
+  drawHands();
+}
+
+/* ---------- Vòng lặp ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (document.body.dataset.screen === 'stage' && G.state !== 'idle' && G.state !== 'over') {
+    if (cfg.input === 'camera' && video.readyState >= 2 && video.currentTime !== lastVT) {
+      if (workerReady) {
+        if (workerBusy && now - busySince > 4000) {
+          workerBusy = false; workerFails++;
+          if (workerFails >= 2) { workerReady = false; delegateUsed = ''; loadModel().catch(() => {}); }
+        }
+        if (!workerBusy) {
+          lastVT = video.currentTime; computeView();
+          if (view) { workerBusy = true; busySince = now; lastTs = Math.max(lastTs + 1, Math.round(now)); sendFrame(lastTs); }
+        }
+      } else if (handLandmarker) {
+        lastVT = video.currentTime;
+        skipFlip = !skipFlip;
+        if (!(detectEma > 24 && skipFlip)) {
+          computeView();
+          if (view) {
+            const t0 = performance.now();
+            try { applyHands(detectMain(now)); } catch (e) {}
+            const d = performance.now() - t0;
+            detectEma = detectEma ? detectEma * 0.9 + d * 0.1 : d;
+          }
+        }
+      }
+    }
+    update(dt);
+    if (G.state !== 'over') draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Bắt đầu, kết thúc, điều khiển ---------- */
+function showLoader(msg, err) {
+  el.loader.hidden = false; el.loadMsg.textContent = msg;
+  el.spin.hidden = !!err; el.loadBtns.hidden = !err;
+}
+function explain(e) {
+  const n = e && e.name;
+  if (e && e.kind === 'phone') return 'Chưa nhận được hình từ điện thoại. Quay lại cài đặt, dùng điện thoại quét mã QR, bấm “Bật camera” trên điện thoại, đợi dòng “đang nhận hình ✓” rồi vào chơi. Hoặc chọn lại “Camera của máy tính”.';
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'Trình duyệt chưa cho phép dùng camera. Hãy bấm biểu tượng ổ khóa cạnh thanh địa chỉ, chọn cho phép camera, rồi thử lại.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Không tìm thấy camera trên máy này.';
+  if (n === 'NotReadableError') return 'Camera đang được ứng dụng khác sử dụng. Hãy đóng ứng dụng đó rồi thử lại.';
+  if (e && e.kind === 'model') return 'Không tải được bộ nhận diện bàn tay. Máy cần có mạng ở lần mở đầu tiên.';
+  if (e && e.kind === 'api') return 'Trình duyệt này không hỗ trợ camera. Hãy mở bằng Chrome hoặc Edge.';
+  return 'Không bật được camera hoặc bộ nhận diện bàn tay.';
+}
+async function startGame() {
+  if (cfg.type === 'custom') {
+    customRounds = parseCustom(cfg.custom);
+    $('#customErr').hidden = customRounds.length > 0;
+    if (!customRounds.length) return;
+  }
+  persist(); initAudio();
+  document.body.dataset.screen = 'stage';
+  resize(); resetGame(); G.state = 'loading';
+  if (cfg.input === 'camera') {
+    showLoader('Đang bật camera và tải bộ nhận diện bàn tay…');
+    try { await startCamera(); if (!workerReady && !handLandmarker) { try { await initWorker(); } catch (e) { await loadModel(); } } }
+    catch (e) { G.state = 'idle'; showLoader(explain(e), true); return; }
+  }
+  beginReady();
+}
+function toSetup() { stopCamera(); ptrs.clear(); G.state = 'idle'; hideBanner(); document.body.dataset.screen = 'setup'; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+function togglePause() {
+  if (G.state !== 'play') return;
+  G.paused = !G.paused; el.bPause.textContent = G.paused ? 'Chơi tiếp (P)' : 'Tạm dừng (P)';
+  if (G.paused) banner('Tạm dừng', '', 0); else hideBanner();
+}
+function skipRound() { if (G.state === 'play' && !G.paused) G.sides.forEach(s => { if (s.phase === 'active') startRound(s); }); }
+function toggleSound() { cfg.sound = !cfg.sound; $('#sound').checked = cfg.sound; persist(); $('#bSound').textContent = cfg.sound ? 'Âm thanh (M)' : 'Tắt tiếng (M)'; }
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+
+$('#startBtn').addEventListener('click', startGame);
+$('#againBtn').addEventListener('click', () => { document.body.dataset.screen = 'stage'; resize(); if (cfg.input === 'camera' && !stream) startGame(); else beginReady(); });
+$('#toSetup').addEventListener('click', toSetup);
+$('#lBack').addEventListener('click', toSetup);
+$('#lMouse').addEventListener('click', () => { cfg.input = 'mouse'; $('#input').value = 'mouse'; persist(); beginReady(); });
+$('#bPause').addEventListener('click', togglePause);
+$('#bSmaller').addEventListener('click', () => changeSize(-10));
+$('#bBigger').addEventListener('click', () => changeSize(10));
+$('#size').addEventListener('input', () => { showSize(); applySize(); });
+$('#bSkip').addEventListener('click', skipRound);
+$('#bSound').addEventListener('click', toggleSound);
+$('#bFull').addEventListener('click', toggleFull);
+$('#bEnd').addEventListener('click', () => { if (G.state === 'play') endGame(); else toSetup(); });
+window.addEventListener('resize', resize);
+const setPtr = (e, down) => {
+  const o = ptrs.get(e.pointerId);
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, down: down !== undefined ? down : (o ? o.down : false), touch: e.pointerType !== 'mouse', seen: o ? o.seen : false, release: o ? o.release : false });
+};
+const dropPtr = e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  if (!p.seen) { p.release = true; return; }
+  if (p.touch) ptrs.delete(e.pointerId); else p.down = false;
+};
+canvas.addEventListener('pointerdown', e => { setPtr(e, true); try { canvas.setPointerCapture(e.pointerId); } catch (err) {} });
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || ptrs.has(e.pointerId)) { const o = ptrs.get(e.pointerId); setPtr(e, o ? o.down : false); } });
+canvas.addEventListener('pointerup', dropPtr);
+canvas.addEventListener('pointercancel', e => ptrs.delete(e.pointerId));
+canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') ptrs.delete(e.pointerId); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'play' && !G.paused) togglePause(); });
+window.addEventListener('keydown', e => {
+  if (document.body.dataset.screen !== 'stage' || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'p' || (k === ' ' && G.state === 'play')) { e.preventDefault(); togglePause(); }
+  else if ((k === 'enter' || k === ' ') && G.state === 'ready') { e.preventDefault(); sfx.go(); startCount(); }
+  else if (k === '+' || k === '=') changeSize(10);
+  else if (k === '-' || k === '_') changeSize(-10);
+  else if (k === 'n') skipRound();
+  else if (k === 'm') toggleSound();
+  else if (k === 'f') toggleFull();
+  else if (k === 'e') { if (G.state === 'play') endGame(); else toSetup(); }
+});
+
+try { new ResizeObserver(() => { if (el.hud.offsetHeight) topH = el.hud.offsetHeight + 8; }).observe(el.hud); } catch (e) {}
+if (document.fonts && document.fonts.load) {
+  document.fonts.load('800 40px "Baloo 2"').then(() => document.fonts.ready).then(() => { G.sides.forEach(s => s.bubbles.forEach(b => { b.sprite = null; })); }).catch(() => {});
+}
+/* ---------- Máy tính nhận hình từ điện thoại ---------- */
+let phone = null, remoteStream = null;
+function phoneLive() {
+  return !!(phone && phone.pc && phone.pc.connectionState === 'connected' && remoteStream && remoteStream.getVideoTracks().some(t => t.readyState === 'live'));
+}
+function phoneRoom() {
+  let c = store.get('batso-room', '');
+  if (!/^[A-Z0-9]{6}$/.test(c)) { c = rid(6); store.set('batso-room', c); }
+  return c;
+}
+function phSet(on, txt) { $('#phStat').classList.toggle('on', on); $('#phStatTxt').textContent = txt; }
+function phRefresh() {
+  if (!phone) return;
+  const st = phone.pc ? phone.pc.connectionState : '', live = phoneLive();
+  if (!phone.c) phSet(false, 'Đang kết nối máy chủ…');
+  else if (!phone.c.connected) phSet(false, 'Mất mạng, đang nối lại máy chủ…');
+  else if (live) phSet(true, 'Điện thoại đã kết nối, đang nhận hình ✓  Bấm “Vào chơi”.');
+  else if (st === 'connecting' || st === 'new') phSet(false, 'Đang nối với điện thoại…');
+  else if (st === 'failed') phSet(false, 'Không nối được với điện thoại. Cho điện thoại và máy tính dùng chung một Wi-Fi rồi bấm lại “Bật camera” trên điện thoại.');
+  else phSet(false, 'Đang chờ điện thoại. Quét mã QR, rồi bấm “Bật camera” trên điện thoại.');
+  $('#phQr').hidden = live || !phone.qr;   // đã nối thì ẩn mã để học sinh không quét được
+  $('#phTxt').hidden = live;
+}
+function hostHello() { if (phone && phone.c && phone.c.connected) phone.c.publish(TOPIC + phone.room + '/p', JSON.stringify({ t: 'hello' }), { qos: 0 }); }
+async function onPhoneMsg(m) {
+  const me = phone;
+  if (!me || !m) return;
+  if (m.t === 'bye') { if (me.pc) { try { me.pc.close(); } catch (e) {} me.pc = null; } phRefresh(); return; }
+  if (m.t !== 'offer' || !m.sdp) return;
+  if (me.pc) { try { me.pc.close(); } catch (e) {} }
+  const pc = me.pc = new RTCPeerConnection({ iceServers: ICE });
+  pc.ontrack = e => {
+    remoteStream = e.streams[0] || new MediaStream([e.track]);
+    if (cfg.camSrc === 'phone' && stream) { stream = remoteStream; video.srcObject = remoteStream; video.play().catch(() => {}); lastVT = -1; }
+    phRefresh();
+  };
+  pc.onconnectionstatechange = phRefresh;
+  try {
+    await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await waitIce(pc, 2500);
+    if (me.pc === pc && me.c) me.c.publish(TOPIC + me.room + '/p', JSON.stringify({ t: 'answer', id: m.id, sdp: pc.localDescription.sdp }), { qos: 0 });
+  } catch (e) {}
+  phRefresh();
+}
+async function startPhoneLink() {
+  if (phone) return;
+  const me = phone = { room: phoneRoom(), c: null, pc: null, qr: false, iv: 0 };
+  $('#phonePanel').hidden = false; $('#phQr').hidden = true; $('#phTxt').textContent = ''; phRefresh();
+  me.iv = setInterval(phRefresh, 1000);
+  let c = null, bi = 0;
+  for (let i = 0; i < BROKERS.length && !c; i++) {
+    try { c = await mqConnect(i, TOPIC + me.room + '/h', onPhoneMsg); bi = i; } catch (e) {}
+    if (phone !== me) { if (c) c.end(true); return; }
+  }
+  if (!c) { clearInterval(me.iv); phone = null; phSet(false, 'Không kết nối được máy chủ. Máy tính cần có mạng Internet. Kiểm tra mạng rồi chọn lại.'); return; }
+  me.c = c; c.on('connect', hostHello);
+  const isLocal = location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname);
+  const link = (isLocal ? WEB_URL : location.href.split(/[?#]/)[0]) + '?cam=' + me.room + '&b=' + bi;
+  try { if (!window.qrcode) await loadScript(LIB_QR); } catch (e) {}
+  if (phone !== me) return;
+  if (window.qrcode) { const q = window.qrcode(0, 'L'); q.addData(link); q.make(); $('#phQr').innerHTML = q.createSvgTag(5, 2); me.qr = true; }
+  $('#phTxt').innerHTML = '<span><b>Trên điện thoại:</b> mở ứng dụng Camera, quét mã QR này, mở trang rồi bấm “Bật camera”. Nên dùng chung Wi-Fi với máy tính.</span>' +
+    '<span>Hoặc gõ đường link: <a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(link) + '</a></span>' +
+    '<span>Mã phòng của máy này: <b>' + me.room + '</b> (giữ nguyên các lần sau, điện thoại có thể lưu trang để mở lại). Đừng chiếu mã này cho lớp.</span>';
+  hostHello(); phRefresh();
+}
+function stopPhoneLink() {
+  if (!phone) return;
+  clearInterval(phone.iv);
+  if (phone.pc) { try { phone.pc.close(); } catch (e) {} }
+  if (phone.c) { try { phone.c.end(true); } catch (e) {} }
+  phone = null; remoteStream = null; $('#phonePanel').hidden = true;
+}
+function syncCamSrc() {
+  $('#fCamSrc').hidden = cfg.input !== 'camera';
+  if (cfg.input === 'camera' && cfg.camSrc === 'phone') startPhoneLink(); else stopPhoneLink();
+}
+$('#camSrc').addEventListener('change', syncCamSrc);
+$('#input').addEventListener('change', syncCamSrc);
+
+bindSetup(); showSize(); resetGame(); resize(); syncCamSrc();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
