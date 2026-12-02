@@ -18,7 +18,7 @@ root.innerHTML = `
 <div id="cList">
   <div class="card row"><label style="max-width:220px">Lớp <select id="cCls"></select></label>
     <button id="cLoad">Làm mới</button><button id="cDe">Đề và đáp án</button><button id="cXls">Xuất Excel</button><button id="cPrn">In bài đã phê</button></div>
-  <p class="note" id="cTruc"></p><p class="note" id="cMsg"></p>
+  <div class="row"><p class="note" id="cTruc" style="flex:1"></p><label style="flex:none"><input type="checkbox" id="cPhone"> Cho điện thoại xem điểm</label></div><p class="note" id="cMsg"></p>
   <div class="card" id="cTabBox" hidden><div class="row" style="margin-bottom:8px"><button id="cAll">Chọn bài chưa chấm</button><button class="main" id="cAsk">Chấm ngay</button><label style="flex:none"><input type="checkbox" id="cHid"> Hiện bài đã ẩn</label></div>
     <table id="cTab"><thead><tr><th></th><th>STT</th><th>Đề</th><th>Số trang</th><th>Điểm</th><th>Trạng thái</th><th>Ghi chú</th><th></th></tr></thead><tbody></tbody></table></div>
 </div>
@@ -210,6 +210,36 @@ $('#cPrn').onclick = async () => {
 };
 addEventListener('afterprint', () => { $('#cPrint').textContent = ''; });
 
+/* ---------- cho điện thoại xem (chỉ đọc) ---------- */
+const CSS = 'text{font-family:"Segoe Print",cursive;fill:#e01010;stroke:#fff;stroke-width:9px;paint-order:stroke;stroke-linejoin:round}.ix{font-family:"Times New Roman",serif;font-style:italic}.l{stroke:#e01010;fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}';
+async function view(m) {
+  const d = window.quetbai.dir; if (!d) throw new Error('dir');
+  if (m.q === 'ds') {
+    const cl = []; for await (const [n, h] of d.entries()) if (h.kind === 'directory') cl.push(n);
+    cl.sort((a, b) => a.localeCompare(b, 'vi', { numeric: true })); const c = cl.includes(m.cls) ? m.cls : cl.includes(cls) ? cls : cl[0] || '', rows = [];
+    if (c) {
+      const cd = await d.getDirectoryHandle(c), dj = await readJson(cd, 'de.json', { de: [] });
+      for await (const [n, h] of cd.entries()) {
+        if (h.kind !== 'directory') continue; let j; try { j = await readJson(h, 'cham.json', { bai: [] }); } catch (e) { continue; }
+        for (const b of j.bai) if (!b.an && (b.tt === 'nhap' || b.tt === 'duyet')) { const q = (dj.de || []).find(k => k.ten === b.de), ks = q && q.y.length ? q.y.map(k => k[0]) : Object.keys(b.diem || {}); rows.push({ ma: n, id: b.id, stt: String(b.stt), de: b.de || '', tt: b.tt, tong: total(b), nx: b.nx || '', y: ks.map(k => [k, +(b.diem || {})[k] || 0]), trang: b.trang }); }
+      }
+      rows.sort((a, b) => a.stt.localeCompare(b.stt, 'vi', { numeric: true }));
+    }
+    return new Blob([JSON.stringify({ classes: cl, cls: c, rows })]);
+  }
+  if (m.q !== 'trang' || !/^trang-\d+\.jpe?g$/i.test(m.f)) throw new Error('q');
+  const h = await (await d.getDirectoryHandle(String(m.cls))).getDirectoryHandle(String(m.ma)), j = await readJson(h, 'cham.json', { bai: [] }), b = j.bai.find(k => k.id === m.bai && !k.an && (k.tt === 'nhap' || k.tt === 'duyet'));
+  if (!b || !b.trang.includes(m.f)) throw new Error('bai');
+  const file = await (await h.getFileHandle(m.f)).getFile(), u = URL.createObjectURL(file), im = new Image(); im.src = u;
+  try {
+    await im.decode(); const p = (b.phe || {})[m.f] || { w: 1624, dau: [] }, w = p.w || 1624, H = Math.round(w * im.naturalHeight / im.naturalWidth), c = document.createElement('canvas'); c.width = w; c.height = H;
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, w, H);
+    const su = URL.createObjectURL(new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${H}" viewBox="0 0 ${w} ${H}"><style>${CSS}</style>${(p.dau || []).map((l, i) => mark(b, l, i)).join('')}</svg>`], { type: 'image/svg+xml' })), si = new Image(); si.src = su;
+    try { await si.decode(); x.drawImage(si, 0, 0); } finally { URL.revokeObjectURL(su); }
+    return await new Promise((ok, no) => c.toBlob(k => k ? ok(k) : no(new Error('jpg')), 'image/jpeg', .82));
+  } finally { URL.revokeObjectURL(u); }
+}
+
 /* ---------- Excel (.xlsx tự tạo) ---------- */
 const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function zip(files) {
@@ -246,5 +276,5 @@ $('#cXls').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Bang_diem_' + cls + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   const nd = v.filter(x => x.b.tt !== 'duyet').length; $('#cMsg').textContent = 'Đã xuất ' + v.length + ' bài' + (nd ? ', trong đó ' + nd + ' bài chưa duyệt.' : '.');
 };
-window.quetbai.cham = { open: () => { duty(); classes().catch(fail); }, xlsx };
+window.quetbai.cham = { open: () => { duty(); classes().catch(fail); }, view, phoneOk: () => $('#cPhone').checked, xlsx };
 })();
