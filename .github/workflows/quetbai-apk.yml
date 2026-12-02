@@ -1,0 +1,23 @@
+# Đặt trên GitHub tại .github/workflows/quetbai-apk.yml — chỉ chạy khi thầy bấm
+name: Tao APK Quet bai
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - uses: actions/cache@v4   # giữ khóa ký để lần sau cài đè được
+        with: { path: ~/.android/debug.keystore, key: quetbai-key-1 }
+      - run: gradle -p quetbai-app assembleDebug --no-daemon
+      - run: |
+          cp quetbai-app/app/build/outputs/apk/debug/app-debug.apk quet-bai.apk
+          gh release delete quetbai --yes --cleanup-tag || true
+          gh release create quetbai quet-bai.apk --title "Quet bai (Android)" --notes "Ung dung quet bai"
+        env:
+          GH_TOKEN: ${{ github.token }}
