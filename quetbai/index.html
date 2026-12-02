@@ -56,7 +56,7 @@ h2 { font-size:17px; margin:0 0 8px; }
 #cham th, #cham td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; font-size:16px; }
 #cham td button { padding:5px 14px; }
 #cham tr.an { opacity:.5; }
-.t-cho { color:var(--warn); } .t-nhap { color:var(--blue); } .t-duyet { color:var(--ok); }
+.t-cho, .t-dang { color:var(--warn); } .t-nhap { color:var(--blue); } .t-duyet { color:var(--ok); }
 #cham select, #cham textarea { display:block; width:100%; font:inherit; padding:9px; border:1px solid #9fb3c8; border-radius:8px; background:#fff; }
 #cham input.bad { border-color:#d00; background:#fee; }
 #cham .deb label { margin-bottom:8px; }
@@ -803,7 +803,7 @@ function host() {
   $('#tQ').onclick = () => tab(false);
   $('#tC').onclick = async () => {
     tab(true);
-    if (!window.quetbai.cham) { try { await loadScript(['cham.js']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
+    if (!window.quetbai.cham) { try { await loadScript(['cham.js?v=2']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
     if (!dir) await choose();
     window.quetbai.cham.open();
   };
