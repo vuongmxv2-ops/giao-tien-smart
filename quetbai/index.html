@@ -40,7 +40,11 @@ h2 { font-size:17px; margin:0 0 8px; }
 #draft img { height:130px; cursor:pointer; }
 #cam { position:fixed; inset:0; background:#000; color:#fff; z-index:8; display:flex; flex-direction:column; }
 #camTop { padding:10px; text-align:center; font-weight:700; }
-#vid { flex:1; min-height:0; width:100%; object-fit:contain; }
+#vw { flex:1; min-height:0; position:relative; }
+#vid, #ov { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; touch-action:none; }
+#camMsg { text-align:center; padding:8px; min-height:42px; }
+#camOpt { display:flex; gap:10px; justify-content:center; }
+#camOpt button { padding:6px 14px; }
 #camBar { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:14px 16px 26px; text-align:center; }
 #camN.bad { color:#ffc46b; }
 #shut { width:74px; height:74px; border-radius:50%; background:#fff; border:6px solid #8fa3b8; padding:0; }
@@ -98,7 +102,8 @@ h2 { font-size:17px; margin:0 0 8px; }
 </main>
 <div id="cam" hidden>
   <div id="camTop"></div>
-  <video id="vid" playsinline muted autoplay></video>
+  <div id="vw"><video id="vid" playsinline muted autoplay></video><canvas id="ov"></canvas></div>
+  <div id="camMsg"></div><div id="camOpt"><button id="lens" hidden>Đổi ống kính</button><button id="torch" hidden>Đèn</button></div>
   <div id="camBar"><span id="camN">0 trang</span><button id="shut" aria-label="Chụp"></button><button id="camEnd">Xong ✓</button></div>
 </div>
 <div id="zoom" hidden><img alt="Trang bài phóng to"></div>
@@ -157,70 +162,132 @@ function hull(pts) {
   const half = ps => { const r = []; for (const p of ps) { while (r.length > 1 && cr(r[r.length - 2], r[r.length - 1], p) <= 0) r.pop(); r.push(p); } r.pop(); return r; };
   return half(pts).concat(half(pts.slice().reverse()));
 }
-// Tìm 4 góc giấy: vùng sáng, ít màu, lớn nhất, gần giống tứ giác nhất
-function detect(src) {
-  const k = 360 / Math.max(src.width, src.height), w = Math.round(src.width * k), h = Math.round(src.height * k);
+// Tìm 4 góc giấy: thử vùng sáng (bàn sẫm) và vùng nằm trong đường viền (bàn sáng), chọn tứ giác có mép rõ nhất
+function detect(src, live) {
+  const W = src.width || src.videoWidth, Hh = src.height || src.videoHeight;
+  const k = (live ? 220 : 360) / Math.max(W, Hh), w = Math.round(W * k), h = Math.round(Hh * k), N = w * h;
   const c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true });
   x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h);
-  const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h), b = new Float32Array(w * h);
-  for (let i = 0; i < g.length; i++) g[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
-  const R = 2, hist = new Array(256).fill(0);
-  for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) {
-    let s = 0, n = 0;
-    for (let j = Math.max(0, y - R); j <= Math.min(h - 1, y + R); j++) for (let i = Math.max(0, X - R); i <= Math.min(w - 1, X + R); i++) { s += g[j * w + i]; n++; }
-    const v = b[y * w + X] = s / n; hist[v | 0]++;
-  }
+  const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(N), l = new Float32Array(N);
+  for (let i = 0; i < N; i++) { g[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); l[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; }
+  const blur = (a, R) => {
+    const t = new Float32Array(N), o = new Float32Array(N);
+    for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { let s = 0, n = 0; for (let i = Math.max(0, X - R); i <= Math.min(w - 1, X + R); i++) { s += a[y * w + i]; n++; } t[y * w + X] = s / n; }
+    for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { let s = 0, n = 0; for (let j = Math.max(0, y - R); j <= Math.min(h - 1, y + R); j++) { s += t[j * w + X]; n++; } o[y * w + X] = s / n; }
+    return o;
+  };
+  const b = blur(g, live ? 1 : 2), s1 = blur(l, 1), gr = new Float32Array(N), hist = new Array(256).fill(0);
+  for (let i = 0; i < N; i++) hist[b[i] | 0]++;
+  for (let y = 1; y < h - 1; y++) for (let X = 1; X < w - 1; X++) { const i = y * w + X; gr[i] = Math.hypot(s1[i + 1] - s1[i - 1], s1[i + w] - s1[i - w]); }
   let sum = 0; hist.forEach((v, i) => sum += v * i);
   let wB = 0, sB = 0, best = -1, ot = 128;
   for (let t = 0; t < 256; t++) {
-    wB += hist[t]; if (!wB) continue; const wF = g.length - wB; if (!wF) break;
+    wB += hist[t]; if (!wB) continue; const wF = N - wB; if (!wF) break;
     sB += t * hist[t]; const m = sB / wB - (sum - sB) / wF, v = wB * wF * m * m;
     if (v > best) { best = v; ot = t; }
   }
+  const nearB = p => p[0] < w * .02 || p[0] > w * .98 || p[1] < h * .02 || p[1] > h * .98;
+  const at = (a, X, y) => a[Math.max(0, Math.min(h - 1, Math.round(y))) * w + Math.max(0, Math.min(w - 1, Math.round(X)))];
+  // độ chênh sáng hai bên một cạnh (trong trừ ngoài)
+  function contrast(q) {
+    const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4, out = [];
+    for (let i = 0; i < 4; i++) {
+      const A = q[i], B = q[(i + 1) % 4], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      const onEdge = (Math.max(A[0], B[0]) < w * .025) || (Math.min(A[0], B[0]) > w * .975) || (Math.max(A[1], B[1]) < h * .025) || (Math.min(A[1], B[1]) > h * .975);
+      if (onEdge) { out.push(null); continue; }
+      let nx = -(B[1] - A[1]) / L, ny = (B[0] - A[0]) / L; if ((cx - A[0]) * nx + (cy - A[1]) * ny < 0) { nx = -nx; ny = -ny; }
+      const v = [];
+      for (let n = 1; n < 20; n++) { const px = A[0] + (B[0] - A[0]) * n / 20, py = A[1] + (B[1] - A[1]) * n / 20; v.push(at(l, px + nx * 4, py + ny * 4) - at(l, px - nx * 5, py - ny * 5)); }
+      v.sort((a, b) => a - b); out.push(v[9]);
+    }
+    return out;
+  }
   let win = null;
-  for (const dt of [0, -15, 15, -30, 30, -45, 45]) {
-    const t = ot + dt; if (t < 25 || t > 245) continue;
-    const seen = new Uint8Array(w * h), st = new Int32Array(w * h);
-    let comp = null;
-    for (let s0 = 0; s0 < seen.length; s0++) {
-      if (seen[s0] || b[s0] <= t) continue;
+  const seen = new Uint8Array(N), st = new Int32Array(N);
+  function run(on, isEdge) {
+    seen.fill(0); const comps = [];
+    for (let s0 = 0; s0 < N; s0++) {
+      if (seen[s0] || !on(s0)) continue;
       let sp = 0, n = 0; const lo = new Int32Array(h).fill(w), hi = new Int32Array(h).fill(-1);
       st[sp++] = s0; seen[s0] = 1;
-      const push = q => { if (!seen[q] && b[q] > t) { seen[q] = 1; st[sp++] = q; } };
+      const push = q => { if (!seen[q] && on(q)) { seen[q] = 1; st[sp++] = q; } };
       while (sp) {
         const q = st[--sp], X = q % w, y = (q - X) / w; n++;
         if (X < lo[y]) lo[y] = X; if (X > hi[y]) hi[y] = X;
         if (X) push(q - 1); if (X < w - 1) push(q + 1); if (y) push(q - w); if (y < h - 1) push(q + w);
       }
-      if (!comp || n > comp.n) comp = { n, lo, hi };
+      if (n > .08 * N) comps.push({ n, lo, hi });
     }
-    if (!comp || comp.n < .12 * w * h) continue;
-    const pts = [];
-    for (let y = 0; y < h; y++) if (comp.hi[y] >= 0) pts.push([comp.lo[y], y], [comp.hi[y] + 1, y]);
-    let H = hull(pts); const HA = polyArea(H);
-    // bớt điểm: bỏ dần điểm ít ảnh hưởng nhất
-    while (H.length > 26) {
-      let mi = 0, ma = 1e9;
-      for (let i = 0; i < H.length; i++) { const a = polyArea([H[(i + H.length - 1) % H.length], H[i], H[(i + 1) % H.length]]); if (a < ma) { ma = a; mi = i; } }
-      H.splice(mi, 1);
+    comps.sort((a, b) => b.n - a.n);
+    for (const co of comps.slice(0, 3)) {
+      const pts = []; for (let y = 0; y < h; y++) if (co.hi[y] >= 0) pts.push([co.lo[y], y], [co.hi[y] + 1, y]);
+      const H = hull(pts), HA = polyArea(H);
+      while (H.length > 18) {
+        let mi = 0, ma = 1e9;
+        for (let i = 0; i < H.length; i++) { const a = polyArea([H[(i + H.length - 1) % H.length], H[i], H[(i + 1) % H.length]]); if (a < ma) { ma = a; mi = i; } }
+        H.splice(mi, 1);
+      }
+      let q = null, qa = 0; const n = H.length;
+      for (let i = 0; i < n - 3; i++) for (let j = i + 1; j < n - 2; j++) for (let m = j + 1; m < n - 1; m++) for (let o = m + 1; o < n; o++) { const p = [H[i], H[j], H[m], H[o]], a = polyArea(p); if (a > qa) { qa = a; q = p; } }
+      if (!q) continue;
+      const fit = qa / HA, fill = co.n / HA, part = qa / N;
+      if (fit < .88 || fill < (isEdge ? .4 : .6) || part < .12 || part > .985) continue;
+      if (q.filter(nearB).length >= 3) continue;
+      const side = contrast(q).filter(v => v !== null);
+      if (side.length < 2 || Math.min(...side) < (isEdge ? 4 : 6)) continue;
+      const cs = side.reduce((s, v) => s + Math.min(60, v), 0) / side.length / 60;
+      const score = fit * fit * (.4 + .6 * fill) * (.35 + .65 * cs) * Math.sqrt(part);
+      if (!win || score > win.score) win = { score, q };
     }
-    let q = null, qa = 0; const n = H.length;
-    for (let i = 0; i < n - 3; i++) for (let j = i + 1; j < n - 2; j++) for (let l = j + 1; l < n - 1; l++) for (let m = l + 1; m < n; m++) {
-      const p = [H[i], H[j], H[l], H[m]], a = polyArea(p); if (a > qa) { qa = a; q = p; }
-    }
-    if (!q) continue;
-    // vùng sáng dính mép ảnh thường là mặt bàn trắng: không nhận bừa
-    if (q.filter(p => p[0] < w * .02 || p[0] > w * .98 || p[1] < h * .02 || p[1] > h * .98).length >= 2) continue;
-    const fit = qa / HA, fill = comp.n / HA, part = qa / (w * h);
-    if (fit < .9 || fill < .68 || part < .12 || part > .985) continue;
-    const score = fit * fit * fill;
-    if (!win || score > win.score) win = { score, q };
   }
-  const W = src.width, Hh = src.height;
+  for (const dt of live ? [0, 25, -25] : [0, -15, 15, -30, 30, -45, 45]) { const t = ot + dt; if (t > 25 && t < 245) run(i => b[i] > t, false); }
+  if (!win || win.score < .35) for (const t of live ? [6, 12] : [4, 6, 9, 13, 18]) run(i => gr[i] < t, true);
   if (!win) { const m = .03; return { ok: false, q: [[W * m, Hh * m], [W * (1 - m), Hh * m], [W * (1 - m), Hh * (1 - m)], [W * m, Hh * (1 - m)]] }; }
-  const q = order(win.q.map(p => [p[0] / k, p[1] / k]));
-  const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
-  return { ok: true, q: q.map(p => [Math.min(W, Math.max(0, cx + (p[0] - cx) * 1.012)), Math.min(Hh, Math.max(0, cy + (p[1] - cy) * 1.012))]) };
+  let q = order(win.q.map(p => [p[0] / k, p[1] / k]));
+  if (!live) q = refine(src, q);
+  return { ok: true, q: q.map(p => [Math.min(W, Math.max(0, p[0])), Math.min(Hh, Math.max(0, p[1]))]) };
+}
+// Dò lại từng mép ở ảnh to hơn cho sát giấy
+function refine(src, q) {
+  const k = Math.min(1, 1000 / Math.max(src.width, src.height)), w = Math.round(src.width * k), h = Math.round(src.height * k);
+  const c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h);
+  const D = x.getImageData(0, 0, w, h).data, L = (X, y) => { X = Math.round(X); y = Math.round(y); if (X < 0 || y < 0 || X >= w || y >= h) return null; const i = (y * w + X) * 4; return (D[i] + D[i + 1] + D[i + 2]) / 3; };
+  const p = q.map(a => [a[0] * k, a[1] * k]), cx = (p[0][0] + p[1][0] + p[2][0] + p[3][0]) / 4, cy = (p[0][1] + p[1][1] + p[2][1] + p[3][1]) / 4, R = 24, lines = [];
+  for (let i = 0; i < 4; i++) {
+    const A = p[i], B = p[(i + 1) % 4], len = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / len, uy = (B[1] - A[1]) / len;
+    let nx = -uy, ny = ux; if ((cx - A[0]) * nx + (cy - A[1]) * ny < 0) { nx = -nx; ny = -ny; }
+    let pts = [];
+    for (let s = 1; s <= 40; s++) {
+      const t = len * (.05 + .9 * s / 41), px = A[0] + ux * t, py = A[1] + uy * t; let bv = 8, bo = null;
+      for (let o = -R; o <= R; o++) {
+        let I = 0, O = 0, ok = true;
+        for (let m = 1; m <= 4; m++) { const a = L(px + nx * (o + m), py + ny * (o + m)), b = L(px + nx * (o - m), py + ny * (o - m)); if (a === null || b === null) { ok = false; break; } I += a; O += b; }
+        if (ok) { const v = (I - O) / 4 - Math.abs(o) * .25; if (v > bv) { bv = v; bo = o; } }
+      }
+      if (bo !== null) pts.push([t, bo]);
+    }
+    let m = 0, n = 0;
+    if (pts.length >= 14) {   // đường thẳng hợp với nhiều điểm nhất
+      let bc = 0;
+      for (let a = 0; a < pts.length; a++) for (let b = a + 5; b < pts.length; b++) {
+        const M = (pts[b][1] - pts[a][1]) / (pts[b][0] - pts[a][0]), K = pts[a][1] - M * pts[a][0]; let z = 0;
+        for (const e of pts) if (Math.abs(M * e[0] + K - e[1]) < 2) z++;
+        if (z > bc) { bc = z; m = M; n = K; }
+      }
+      if (bc < 12) m = n = 0;
+      else { const P = pts.filter(e => Math.abs(m * e[0] + n - e[1]) < 2.5), sx = P.reduce((s, e) => s + e[0], 0) / P.length, sy = P.reduce((s, e) => s + e[1], 0) / P.length; let a = 0, b = 0; for (const e of P) { a += (e[0] - sx) * (e[1] - sy); b += (e[0] - sx) ** 2; } if (b) { m = a / b; n = sy - m * sx; } }
+    }
+    n += .8;   // lùi vào trong một chút cho khỏi dính mặt bàn
+    lines.push([[A[0] + nx * n, A[1] + ny * n], [ux + nx * m, uy + ny * m]]);
+  }
+  const out = [];
+  for (let i = 0; i < 4; i++) {
+    const [a, u] = lines[(i + 3) % 4], [b, v] = lines[i], den = u[0] * v[1] - u[1] * v[0]; if (Math.abs(den) < .2) return q;
+    const t = ((b[0] - a[0]) * v[1] - (b[1] - a[1]) * v[0]) / den, r = [a[0] + u[0] * t, a[1] + u[1] * t];
+    if (Math.hypot(r[0] - p[i][0], r[1] - p[i][1]) > 60) return q;
+    out.push([r[0] / k, r[1] / k]);
+  }
+  return out;
 }
 // sắp theo chiều kim đồng hồ, bắt đầu từ góc trên trái
 function order(q) {
@@ -234,7 +301,7 @@ function warp(src, q) {
   const wd = Math.max(D(q[0], q[1]), D(q[3], q[2])), ht = Math.max(D(q[0], q[3]), D(q[1], q[2]));
   let ar = ht / wd;
   for (const a of [Math.SQRT2, Math.SQRT1_2]) if (Math.abs(ar / a - 1) < .12) ar = a;
-  const L = Math.min(2200, Math.max(1200, Math.max(wd, ht)));
+  const L = Math.min(2800, Math.max(1200, Math.max(wd, ht)));
   const w = Math.round(ar >= 1 ? L / ar : L), h = Math.round(ar >= 1 ? L : L * ar);
   const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
   const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
@@ -287,7 +354,7 @@ async function loadPhoto(file) {
   try {
     const im = new Image(); im.src = u;
     await new Promise((res, rej) => { im.onload = res; im.onerror = () => rej(new Error('ảnh')); });   // trình duyệt tự xoay theo thông tin ảnh
-    const k = Math.min(1, 2800 / Math.max(im.naturalWidth, im.naturalHeight)), c = mk(im.naturalWidth * k, im.naturalHeight * k);
+    const k = Math.min(1, 3600 / Math.max(im.naturalWidth, im.naturalHeight)), c = mk(im.naturalWidth * k, im.naturalHeight * k);
     const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return c;
   } finally { URL.revokeObjectURL(u); }
 }
@@ -298,7 +365,7 @@ if (ROOM) phone(); else host();
 
 /* ================= ĐIỆN THOẠI ================= */
 function phone() {
-  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài học sinh';
+  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài (bản 3)';
   let bi = +Q.get('b') || 0; if (!BROKERS[bi]) bi = 0;
   let cl = null, pc = null, sid = '', dc = null, last = 0, sending = false, waiting = null;
   const pages = [];
@@ -372,17 +439,17 @@ function phone() {
   $('#bNext').onclick = nextStu;
   $('#bOne').onclick = () => { if (ready()) $('#fCam').click(); };
   $('#bLib').onclick = () => { if (ready()) $('#fLib').click(); };
-  for (const f of [$('#fCam'), $('#fLib')]) f.onchange = () => { [...f.files].forEach(add); f.value = ''; };
+  for (const f of [$('#fCam'), $('#fLib')]) f.onchange = () => { [...f.files].forEach(x => add(x)); f.value = ''; };
 
   /* xử lý lần lượt từng trang ở phía sau để chụp tiếp được ngay */
   let mode = 0, work = Promise.resolve(), sendingAll = false;
   const MODES = ['Rõ màu', 'Đen trắng', 'Ảnh gốc'];
-  function add(blob) {
+  function add(blob, keep, ar) {
     const d = { blob, q: null, ok: false, mode, url: '' }; draft.push(d); showDraft();
     work = work.then(async () => {
       if (!draft.includes(d)) return;
       await new Promise(r => setTimeout(r, 20));
-      try { const c = await loadPhoto(d.blob); const r = detect(c); d.q = r.q; d.ok = r.ok; d.blob = await toJpg(c, .95); await thumb(d, c); }
+      try { const c = await loadPhoto(d.blob); const r = detect(c); if (!r.ok && keep && Math.abs(c.width / c.height / ar - 1) < .03) { r.ok = true; r.q = keep.map(p => [p[0] * c.width, p[1] * c.height]); } d.q = r.q; d.ok = r.ok; d.blob = await toJpg(c, .95); await thumb(d, c); }
       catch (e) { draft.splice(draft.indexOf(d), 1); alert('Không mở được một ảnh. Thầy chụp lại trang đó.'); }
       showDraft();
     });
@@ -417,36 +484,108 @@ function phone() {
     if (bad) { sendingAll = false; showDraft(); return open(bad); }
     const C = cls.value.trim(), S = stu.value.trim(), out = [];
     try {
-      for (const d of draft) { const b = await toJpg(enhance(warp(await loadPhoto(d.blob), d.q), d.mode), .88); out.push({ id: rid(10), cls: C, stu: S, blob: b, done: false, txt: 'chờ gửi' }); await new Promise(r => setTimeout(r, 10)); }
+      for (const d of draft) { const b = await toJpg(enhance(warp(await loadPhoto(d.blob), d.q), d.mode), .9); out.push({ id: rid(10), cls: C, stu: S, blob: b, done: false, txt: 'chờ gửi' }); await new Promise(r => setTimeout(r, 10)); }
       pages.push(...out); draft.forEach(d => URL.revokeObjectURL(d.url)); draft.length = 0; nextStu();
     } catch (e) { alert('Không xử lý được ảnh. Các trang vẫn còn, thầy bấm gửi lại.'); }
     sendingAll = false; showDraft(); list(); pump();
   };
 
-  /* camera chụp liên tiếp */
-  let cs = null, shooting = false, opening = false; const vid = $('#vid');
+  /* camera chụp liên tiếp: ngắm bằng video, nhưng chụp bằng ảnh thật của máy ảnh */
+  let cs = null, shooting = false, opening = false, liveQ = null, lens = [], lensI = -1, focusT = 0;
+  const vid = $('#vid'), ov = $('#ov'), ox = ov.getContext('2d'), hasIC = !!window.ImageCapture;
+  const track = () => cs && cs.getVideoTracks()[0], caps = () => { try { return track().getCapabilities() || {}; } catch (e) { return {}; } };
+  const msg = t => { $('#camMsg').textContent = t; };
+  async function openCam(id) {
+    if (cs) cs.getTracks().forEach(t => t.stop());
+    cs = null; liveQ = null;
+    const size = hasIC ? { width: { ideal: 1920 }, height: { ideal: 1440 } } : { width: { ideal: 3840 }, height: { ideal: 2160 } };
+    const get = v => navigator.mediaDevices.getUserMedia({ audio: false, video: Object.assign({}, size, v) });
+    try { cs = await get(id ? { deviceId: { exact: id } } : { facingMode: { ideal: 'environment' } }); }
+    catch (e) { if (!id) throw e; cs = await get({ facingMode: { ideal: 'environment' } }); }
+    vid.srcObject = cs; vid.play().catch(() => {}); autoFocus();
+    try {
+      const all = (await navigator.mediaDevices.enumerateDevices()).filter(v => v.kind === 'videoinput');
+      lens = all.filter(v => /back|rear|environment|sau/i.test(v.label));
+      const set = track().getSettings(); lensI = lens.findIndex(v => v.deviceId === set.deviceId);
+    } catch (e) { lens = []; }
+    $('#lens').hidden = lens.length < 2; $('#torch').hidden = !caps().torch;
+  }
+  function autoFocus() { const m = caps().focusMode || []; if (m.includes('continuous')) track().applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); }
   $('#bCam').onclick = async () => {
     if (!ready() || opening) return; opening = true;
     try {
-      cs = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
-      vid.srcObject = cs; $('#cam').hidden = false; $('#camTop').textContent = cls.value.trim() + ' – ' + stu.value.trim(); showDraft(); vid.play().catch(() => {});
-    } catch (e) { alert('Không mở được camera. Thầy cho phép trang dùng camera, hoặc bấm “Máy ảnh điện thoại”.'); }
+      $('#cam').hidden = false; $('#camTop').textContent = cls.value.trim() + ' – ' + stu.value.trim(); showDraft(); msg('Đang mở camera…');
+      let id = ls.get('lens'); await openCam(id);
+      if (!id) {   // ống kính chính thường là "camera 0" mặt sau; tránh ống góc rộng không lấy nét được
+        const main = lens.find(v => /\b0\b/.test(v.label)); if (main && main.deviceId !== track().getSettings().deviceId) await openCam(main.deviceId);
+      }
+      look();
+    } catch (e) { closeCam(); alert('Không mở được camera. Thầy cho phép trang dùng camera, hoặc bấm “Máy ảnh điện thoại”.'); }
     opening = false;
   };
-  async function shot() {
-    const t = cs.getVideoTracks()[0];
-    if (window.ImageCapture && Math.max(vid.videoWidth, vid.videoHeight) < 2200) {   // hình xem trước nhỏ thì chụp ảnh nét hơn
-      try { const b = await Promise.race([new ImageCapture(t).takePhoto(), new Promise((_, r) => setTimeout(() => r(new Error('chậm')), 3000))]); if (b && b.size) return b; } catch (e) {}
+  $('#lens').onclick = async () => { if (opening || shooting || lens.length < 2) return; opening = true; const n = lens[(lensI + 1) % lens.length]; try { await openCam(n.deviceId); ls.set('lens', n.deviceId); msg('Đã đổi ống kính. Chọn ống nào chữ rõ nhất.'); } catch (e) { msg('Không đổi được ống kính.'); } opening = false; };
+  let light = false;
+  $('#torch').onclick = () => { light = !light; const t = track(); if (t) t.applyConstraints({ advanced: [{ torch: light }] }).catch(() => {}); };
+  /* vẽ khung xanh quanh tờ giấy khi ngắm */
+  let looking = false;
+  async function look() {
+    if (looking) return; looking = true; let miss = 0;
+    while (cs) {
+      const vw = vid.videoWidth, vh = vid.videoHeight;
+      if (vw && !shooting && !opening && vid.readyState >= 2) {
+        const r = detect(vid, true); if (r.ok) { liveQ = r.q; miss = 0; } else if (++miss > 2) liveQ = null;
+        drawOv(vw, vh); if (Date.now() - focusT > 2000) msg(liveQ ? 'Đã thấy tờ giấy. Giữ yên rồi chụp.' : 'Đưa cả 4 góc giấy vào khung.');
+      }
+      await new Promise(r => setTimeout(r, 180));
     }
-    const c = mk(vid.videoWidth, vid.videoHeight); c.getContext('2d').drawImage(vid, 0, 0); return toJpg(c, .95);
+    looking = false;
+  }
+  function geo(vw, vh) { const cw = ov.clientWidth, ch = ov.clientHeight, s = Math.min(cw / vw, ch / vh); return { cw, ch, s, x: (cw - vw * s) / 2, y: (ch - vh * s) / 2 }; }
+  function drawOv(vw, vh) {
+    const G = geo(vw, vh); ov.width = G.cw; ov.height = G.ch; if (!liveQ) return;
+    ox.beginPath(); liveQ.forEach((p, i) => ox[i ? 'lineTo' : 'moveTo'](G.x + p[0] * G.s, G.y + p[1] * G.s)); ox.closePath();
+    ox.fillStyle = '#19c15b33'; ox.fill(); ox.lineWidth = 3; ox.strokeStyle = '#19e06a'; ox.stroke();
+  }
+  /* chạm để lấy nét */
+  ov.onpointerdown = async e => {
+    if (!cs || shooting || !vid.videoWidth) return;
+    const r = ov.getBoundingClientRect(), G = geo(vid.videoWidth, vid.videoHeight), X = (e.clientX - r.left - G.x) / G.s / vid.videoWidth, Y = (e.clientY - r.top - G.y) / G.s / vid.videoHeight;
+    if (X < 0 || X > 1 || Y < 0 || Y > 1) return;
+    const c = caps(), a = {}; if ((c.focusMode || []).includes('single-shot')) a.focusMode = 'single-shot'; else if ((c.focusMode || []).includes('continuous')) a.focusMode = 'continuous';
+    focusT = Date.now();
+    if (!a.focusMode) { msg('Trình duyệt không cho chỉnh nét. Máy tự lấy nét.'); return; }
+    if ('pointsOfInterest' in c || navigator.mediaDevices.getSupportedConstraints().pointsOfInterest) a.pointsOfInterest = [{ x: X, y: Y }];
+    msg('Đang lấy nét…');
+    try { await track().applyConstraints({ advanced: [a] }); msg('Đã lấy nét.'); } catch (_) { autoFocus(); }
+    setTimeout(() => { if (cs && Date.now() - focusT > 3500) autoFocus(); }, 4000);
+  };
+  // các khung hình đầu vẫn còn rung: lấy khung rõ nhất trong vài khung
+  function sharp(c) {
+    const w = 480, h = Math.round(c.height / c.width * 480), s = mk(w, h), x = s.getContext('2d', { willReadFrequently: true });
+    x.drawImage(c, (c.width - w) / 2, (c.height - h) / 2, w, h, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; let a = 0; for (let i = 4; i < d.length - 4; i += 4) { const v = 2 * d[i + 1] - d[i - 3] - d[i + 5]; a += v * v; } return a;
+  }
+  async function shot() {
+    if (hasIC) {
+      const ic = new ImageCapture(track()), lim = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error('chậm')), ms))]);
+      let o = null;
+      try { const pc = await lim(ic.getPhotoCapabilities(), 1500); if (pc.imageWidth && pc.imageWidth.max) o = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max }; } catch (e) {}
+      for (const p of o ? [o, null] : [null]) { try { const b = await lim(p ? ic.takePhoto(p) : ic.takePhoto(), 7000); if (b && b.size) return b; } catch (e) {} }
+    }
+    let best = null, bs = -1;
+    for (let i = 0; i < 4; i++) { const c = mk(vid.videoWidth, vid.videoHeight); c.getContext('2d').drawImage(vid, 0, 0); const s = sharp(c); if (s > bs) { bs = s; best = c; } await new Promise(r => setTimeout(r, 120)); }
+    if (Math.max(best.width, best.height) < 2400) { focusT = Date.now() + 4000; msg('Máy chỉ cho ảnh cỡ nhỏ. Cần rõ hơn thì dùng “Máy ảnh điện thoại”.'); }
+    return toJpg(best, .97);
   }
   $('#shut').onclick = async () => {
-    if (shooting || !cs || !vid.videoWidth) return; shooting = true; $('#shut').disabled = true; vid.style.opacity = .25;
-    try { const b = await shot(); if (navigator.vibrate) navigator.vibrate(40); add(b); } catch (e) { alert('Chưa chụp được, thầy bấm lại.'); }
-    vid.style.opacity = 1; shooting = false; $('#shut').disabled = false;
+    if (shooting || !cs || !vid.videoWidth) return; shooting = true; $('#shut').disabled = true; msg('Giữ yên máy…');
+    const keep = liveQ && liveQ.map(p => [p[0] / vid.videoWidth, p[1] / vid.videoHeight]), ar = vid.videoWidth / vid.videoHeight;
+    try { const b = await shot(); if (navigator.vibrate) navigator.vibrate(40); add(b, keep, ar); if (Date.now() > focusT) msg('Đã chụp. Sang trang tiếp theo.'); }
+    catch (e) { msg('Chưa chụp được, thầy bấm lại.'); }
+    shooting = false; $('#shut').disabled = false;
   };
-  function closeCam() { if (cs) cs.getTracks().forEach(t => t.stop()); cs = null; vid.srcObject = null; $('#cam').hidden = true; }
-  $('#camEnd').onclick = () => { if (!shooting) closeCam(); };
+  function closeCam() { if (cs) cs.getTracks().forEach(t => t.stop()); cs = null; light = false; vid.srcObject = null; $('#cam').hidden = true; }
+  $('#camEnd').onclick = () => { if (!shooting && !opening) closeCam(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && cs && !shooting) closeCam(); });
 
   /* chỉnh một trang */
