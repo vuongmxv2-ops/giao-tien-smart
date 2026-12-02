@@ -1,6 +1,6 @@
 /* Tab CHẤM BÀI (chỉ chạy trên máy tính).
  * <lớp>/de.json          : { de: [ { ten, y: [["TN",3],["1a",0.75]…], dapan } ] }
- * <lớp>/<mã>/cham.json   : { bai: [ { id, stt, trang: [tên ảnh], tt: ''|'cho'|'nhap'|'duyet', de, diem: {ý: số}, nx, phe: { ảnh: { w, dau: [dòng] } }, an, ghichu } ] }
+ * <lớp>/<mã>/cham.json   : { bai: [ { id, stt, trang: [tên ảnh], tt: ''|'cho'|'dang'|'nhap'|'duyet', de, diem: {ý: số}, nx, phe: { ảnh: { w, dau: [dòng] } }, an, ghichu } ] }
  * Dòng phê: S x y (tổng) | B x y rộng (lời phê) | C x y #ý hoặc C x y chữ | T x y (đúng) | X x y (sai) | U x1 x2 y (gạch) | N x y chữ
  * Không bao giờ xóa hay đổi tên ảnh quét. */
 (() => {
@@ -9,7 +9,7 @@ const $ = s => document.querySelector(s), esc = s => String(s == null ? '' : s).
 const vn = v => (Math.round(v * 100) / 100).toString().replace('.', ','), num = s => { const v = parseFloat(String(s).replace(',', '.')); return isFinite(v) ? v : 0; };
 const ital = s => esc(s).replace(/@x@/g, 'x').replace(/(?<!\p{L})x(?!\p{L})/gu, '<tspan class="ix">x</tspan>');
 const total = b => Object.values(b.diem || {}).reduce((s, v) => s + (+v || 0), 0);
-const TT = { '': 'Chưa chấm', cho: 'Chờ chấm', nhap: 'Đã chấm, chờ duyệt', duyet: 'Đã duyệt ✓' };
+const TT = { '': 'Chưa chấm', cho: 'Chờ chấm', dang: 'Đang chấm…', nhap: 'Đã chấm, chờ duyệt', duyet: 'Đã duyệt ✓' };
 const rid = () => [...crypto.getRandomValues(new Uint8Array(5))].map(x => x.toString(16).padStart(2, '0')).join('');
 let cls = '', list = [], de = [], cur = null, dirty = false, urls = new Map();
 
@@ -18,8 +18,8 @@ root.innerHTML = `
 <div id="cList">
   <div class="card row"><label style="max-width:220px">Lớp <select id="cCls"></select></label>
     <button id="cLoad">Làm mới</button><button id="cDe">Đề và đáp án</button><button id="cXls">Xuất Excel</button><button id="cPrn">In bài đã phê</button></div>
-  <p class="note" id="cMsg"></p>
-  <div class="card" id="cTabBox" hidden><div class="row" style="margin-bottom:8px"><button id="cAll">Chọn bài chưa chấm</button><button class="main" id="cAsk">Nhờ chấm</button><label style="flex:none"><input type="checkbox" id="cHid"> Hiện bài đã ẩn</label></div>
+  <p class="note" id="cTruc"></p><p class="note" id="cMsg"></p>
+  <div class="card" id="cTabBox" hidden><div class="row" style="margin-bottom:8px"><button id="cAll">Chọn bài chưa chấm</button><button class="main" id="cAsk">Chấm ngay</button><label style="flex:none"><input type="checkbox" id="cHid"> Hiện bài đã ẩn</label></div>
     <table id="cTab"><thead><tr><th></th><th>STT</th><th>Đề</th><th>Số trang</th><th>Điểm</th><th>Trạng thái</th><th>Ghi chú</th><th></th></tr></thead><tbody></tbody></table></div>
 </div>
 <div id="cDeBox" class="card" hidden><h2>Đề và đáp án</h2><p class="note">Mỗi ý ghi “tên: điểm”, cách nhau bằng dấu chấm phẩy. Ví dụ: TN: 3; 1a: 0,75; 1b: 0,75</p><div id="cDeL"></div>
@@ -69,7 +69,7 @@ function table(bad = []) {
   const hid = $('#cHid').checked, vis = list.filter(x => hid || !x.b.an), real = list.filter(x => !x.b.an), dup = new Set(), seen = new Set();
   real.forEach(x => { if (seen.has(x.b.stt)) dup.add(x.b.stt); seen.add(x.b.stt); });
   const n = t => real.filter(x => x.b.tt === t).length;
-  $('#cMsg').textContent = `${real.length} bài: ${n('')} chưa chấm, ${n('cho')} chờ chấm, ${n('nhap')} chờ duyệt, ${n('duyet')} đã duyệt.` + (bad.length ? ' Không đọc được tệp điểm của mã: ' + bad.join(', ') + '.' : '');
+  $('#cMsg').textContent = `${real.length} bài: ${n('')} chưa chấm, ${n('cho')} chờ chấm, ${n('dang')} đang chấm, ${n('nhap')} chờ duyệt, ${n('duyet')} đã duyệt.` + (bad.length ? ' Không đọc được tệp điểm của mã: ' + bad.join(', ') + '.' : '');
   $('#cTabBox').hidden = false;
   $('#cTab tbody').innerHTML = vis.map(x => { const b = x.b, i = list.indexOf(x); return `<tr class="${b.an ? 'an' : ''}"><td><input type="checkbox" data-c="${i}" aria-label="Chọn bài ${esc(b.stt)}"></td><td>${esc(b.stt)}</td><td>${esc(b.de)}</td><td>${b.trang.length}</td><td><b>${b.tt === 'nhap' || b.tt === 'duyet' ? vn(total(b)) : ''}</b></td><td class="t-${b.tt}">${b.an ? 'Đã ẩn' : TT[b.tt]}</td><td>${dup.has(b.stt) && !b.an ? '<span class="warn">Trùng STT.</span> ' : ''}${esc(b.ghichu)}</td><td><button data-o="${i}">Mở</button></td></tr>`; }).join('');
 }
@@ -87,8 +87,9 @@ $('#cAll').onclick = () => document.querySelectorAll('#cTab [data-c]').forEach(c
 const picked = () => [...document.querySelectorAll('#cTab [data-c]:checked')].map(c => list[c.dataset.c]);
 $('#cAsk').onclick = async () => {
   const p = picked().filter(x => !x.b.an); if (!p.length) return alert('Thầy chọn ít nhất một bài.');
+  if (p.some(x => x.b.tt === 'dang') && !confirm('Có bài đang chấm. Gửi lệnh lại?')) return;
   const re = p.filter(x => x.b.tt === 'nhap' || x.b.tt === 'duyet'); if (re.length && !confirm(re.length + ' bài đã có điểm. Nhờ chấm lại các bài này?')) return;
-  try { for (const x of p) { x.b.tt = 'cho'; await put(x); } table(); $('#cMsg').textContent = 'Đã ghi yêu cầu chấm ' + p.length + ' bài. Thầy mở Claude và nhắn: chấm bài ' + cls; } catch (e) { fail(e); }
+  try { for (const x of p) { x.b.tt = 'cho'; await put(x); } table(); const on = await duty(); $('#cMsg').textContent = 'Đã gửi lệnh chấm ' + p.length + ' bài.' + (on ? ' Claude đang nhận, kết quả tự hiện ở đây.' : ' Claude chưa trực. Thầy mở Claude và nhắn: trực chấm bài.'); } catch (e) { fail(e); }
 };
 $('#cTab').onclick = e => { const i = e.target.dataset.o; if (i !== undefined) open(list[i]).catch(fail); };
 
@@ -184,6 +185,19 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 // nhớ bài trên máy thay đổi (sau khi Claude chấm) khi thầy quay lại trang
 addEventListener('focus', () => { if (!root.hidden && !$('#cList').hidden && window.quetbai.dir && !document.querySelector('#cTab [data-c]:checked')) load().catch(() => {}); });
 
+/* ---------- Claude có đang trực không; tự làm mới khi đang chấm ---------- */
+async function duty() {
+  const d = window.quetbai.dir; if (!d) return false; let j = {}; try { j = await readJson(d, 'truc.json', {}); } catch (e) {}
+  const age = Date.now() - (j.luc || 0), on = (j.tt === 'truc' && age < 90000) || (j.tt === 'dangcham' && age < 2700000);
+  const el = $('#cTruc'); el.textContent = !on ? '○ Claude chưa trực. Mở Claude và nhắn: trực chấm bài' : j.tt === 'truc' ? '● Claude đang trực, bấm Chấm ngay là chấm' : '● Claude đang chấm…';
+  el.style.color = on ? 'var(--ok)' : 'var(--warn)'; return on;
+}
+let ticking = false;
+setInterval(async () => {
+  if (ticking || root.hidden || $('#cList').hidden || document.hidden || !window.quetbai.dir) return; ticking = true;
+  try { await duty(); if (list.some(x => x.b.tt === 'cho' || x.b.tt === 'dang') && !document.querySelector('#cTab [data-c]:checked')) await load(); } catch (e) {} ticking = false;
+}, 6000);
+
 /* ---------- in ---------- */
 $('#cPrn').onclick = async () => {
   const pk = picked(), v = (pk.length ? pk : list).filter(x => !x.b.an && (x.b.tt === 'nhap' || x.b.tt === 'duyet')); if (!v.length) return alert('Chưa có bài nào được chấm.');
@@ -229,5 +243,5 @@ $('#cXls').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Bang_diem_' + cls + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   const nd = v.filter(x => x.b.tt !== 'duyet').length; $('#cMsg').textContent = 'Đã xuất ' + v.length + ' bài' + (nd ? ', trong đó ' + nd + ' bài chưa duyệt.' : '.');
 };
-window.quetbai.cham = { open: () => classes().catch(fail), xlsx };
+window.quetbai.cham = { open: () => { duty(); classes().catch(fail); }, xlsx };
 })();
