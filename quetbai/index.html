@@ -75,7 +75,7 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
 </style>
 </head>
 <body>
-<header><h1 id="ttl">Quét bài học sinh</h1><span class="st" id="st">Đang kết nối…</span></header>
+<header><h1 id="ttl">Quét bài học sinh <small style="font-weight:400;font-size:13px">bản 5</small></h1><span class="st" id="st">Đang kết nối…</span></header>
 
 <nav id="tabs" role="tablist" hidden><button role="tab" id="tQ" aria-selected="true">Quét bài</button><button role="tab" id="tC" aria-selected="false">Chấm bài</button></nav>
 <main id="cham" hidden></main>
@@ -803,10 +803,12 @@ function host() {
   $('#tQ').onclick = () => tab(false);
   $('#tC').onclick = async () => {
     tab(true);
-    if (!window.quetbai.cham) { try { await loadScript(['cham.js?v=3']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
+    if (!window.quetbai.cham) { try { await loadScript(['cham.js?v=5']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
     if (!dir) await choose();
     window.quetbai.cham.open();
   };
+  // luôn dùng bản mới nhất trên mạng
+  try { if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {}); if (window.caches) caches.keys().then(ks => ks.forEach(k => caches.open(k).then(c => c.keys().then(rs => rs.forEach(r => { if (r.url.includes('/quetbai/')) c.delete(r); }))))).catch(() => {}); } catch (e) {}
   window.quetbai.setDir = setDir; window.quetbai.room = room;
 }
 })();
