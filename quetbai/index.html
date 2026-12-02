@@ -78,7 +78,7 @@ h2 { font-size:17px; margin:0 0 8px; }
     </div>
     <div class="card">
       <div class="row"><button class="main" id="bCam" style="font-size:20px;padding:18px">📷 Chụp liên tiếp</button></div>
-      <div class="row" style="margin-top:10px"><button id="bOne">Máy ảnh điện thoại</button><button id="bLib">Lấy ảnh có sẵn</button></div>
+      <div class="row" style="margin-top:10px"><button id="bPair" hidden>Nối máy tính (quét mã QR)</button><button id="bOne">Máy ảnh điện thoại</button><button id="bLib">Lấy ảnh có sẵn</button></div>
       <p class="note">Đặt bài trên mặt bàn sẫm màu. Chụp đủ 4 góc giấy.</p>
       <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="fLib" accept="image/*" multiple hidden>
@@ -472,9 +472,11 @@ function phone() {
     $('#draft').textContent = '';
     draft.forEach((d, i) => {
       const f = document.createElement('figure'), l = document.createElement('figcaption');
-      if (d.url) { const im = document.createElement('img'); im.src = d.url; im.alt = 'Trang ' + (i + 1); im.onclick = () => { if (!sendingAll) open(d); }; f.append(im); }
+      if (d.url) { const im = document.createElement('img'); im.src = d.url; im.alt = 'Trang ' + (i + 1); im.onclick = () => { if (d.raw) { $("#zoom img").src = d.url; $("#zoom").hidden = false; } else if (!sendingAll) open(d); }; f.append(im); }
       l.textContent = 'Trang ' + (i + 1) + (!d.url ? ': đang nắn…' : d.ok ? ' ✓' : ': cần chỉnh'); if (d.url && !d.ok) l.className = 'warn';
-      f.append(l); $('#draft').append(f);
+      f.append(l);
+      if (d.raw) { const x = document.createElement('button'); x.textContent = 'Xóa'; x.disabled = sendingAll; x.onclick = () => { if (!confirm('Xóa trang ' + (i + 1) + '?')) return; QB.remove(d.raw); URL.revokeObjectURL(d.url); draft.splice(draft.indexOf(d), 1); showDraft(); }; f.append(x); }
+      $('#draft').append(f);
     });
   }
   $('#bAll').onclick = async () => {
@@ -484,8 +486,8 @@ function phone() {
     if (bad) { sendingAll = false; showDraft(); return open(bad); }
     const C = cls.value.trim(), S = stu.value.trim(), out = [];
     try {
-      for (const d of draft) { const b = await toJpg(enhance(warp(await loadPhoto(d.blob), d.q), d.mode), .9); out.push({ id: rid(10), cls: C, stu: S, blob: b, done: false, txt: 'chờ gửi' }); await new Promise(r => setTimeout(r, 10)); }
-      pages.push(...out); draft.forEach(d => URL.revokeObjectURL(d.url)); draft.length = 0; nextStu();
+      for (const d of draft) { const b = d.raw ? d.blob : await toJpg(enhance(warp(await loadPhoto(d.blob), d.q), d.mode), .9); out.push({ id: rid(10), cls: C, stu: S, blob: b, done: false, txt: 'chờ gửi' }); await new Promise(r => setTimeout(r, 10)); }
+      pages.push(...out); draft.forEach(d => { URL.revokeObjectURL(d.url); if (d.raw) QB.remove(d.raw); }); draft.length = 0; nextStu();
     } catch (e) { alert('Không xử lý được ảnh. Các trang vẫn còn, thầy bấm gửi lại.'); }
     sendingAll = false; showDraft(); list(); pump();
   };
@@ -587,6 +589,25 @@ function phone() {
   function closeCam() { if (cs) cs.getTracks().forEach(t => t.stop()); cs = null; light = false; vid.srcObject = null; $('#cam').hidden = true; }
   $('#camEnd').onclick = () => { if (!shooting && !opening) closeCam(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && cs && !shooting) closeCam(); });
+
+  /* trong ứng dụng Android: bộ quét của Google đã cắt và làm rõ sẵn từng trang */
+  if (window.QB && window.QB.scan) {
+    $('#ttl').textContent = 'Quét bài'; $('#bCam').textContent = '📷 Quét bài'; $('#bOne').hidden = $('#bLib').hidden = true; $('#bPair').hidden = false;
+    $('#dNote').textContent = 'Bấm vào trang để xem to.'; $('#zoom').onclick = () => { $('#zoom').hidden = true; };
+    $('#bCam').onclick = () => { if (ready() && !sendingAll) QB.scan(); };
+    $('#bPair').onclick = () => { if (pages.some(x => !x.done)) alert('Còn trang đang gửi. Thầy chờ gửi xong rồi nối lại.'); else QB.pair(); };
+    window.quetbaiNative = () => {
+      work = work.then(async () => {
+        for (const n of JSON.parse(QB.pages())) {
+          if (draft.some(d => d.raw === n)) continue;
+          try { const b = new Blob([await (await fetch('/scan/' + n)).arrayBuffer()], { type: 'image/jpeg' }); draft.push({ raw: n, blob: b, q: [], ok: true, mode: 2, url: URL.createObjectURL(b) }); }
+          catch (e) { alert('Không mở được một trang vừa quét.'); }
+        }
+        showDraft();
+      });
+    };
+    window.quetbaiNative();
+  }
 
   /* chỉnh một trang */
   let src = null, q = null, drag = -1, cur = null, turned = false;
