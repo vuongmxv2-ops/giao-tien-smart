@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Quét bài học sinh</title>
+<style>
+:root { --ink:#17324d; --blue:#1766c2; --ok:#17803d; --warn:#b45309; --line:#cfdbe8; --bg:#f1f5fa; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.45 system-ui, "Segoe UI", sans-serif; }
+header { background:var(--ink); color:#fff; padding:12px 18px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+h1 { font-size:20px; margin:0; flex:1; }
+.st { font-size:15px; padding:4px 12px; border-radius:20px; background:#7c4a12; color:#fff; }
+.st.on { background:var(--ok); }
+main { padding:16px; max-width:1200px; margin:auto; }
+.card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+button { font:inherit; font-weight:600; border:1px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:11px 15px; cursor:pointer; }
+button.main { background:var(--blue); border-color:var(--blue); color:#fff; }
+button:disabled { opacity:.5; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.row > button { flex:1 1 auto; }
+label { display:block; font-size:15px; flex:1; min-width:110px; }
+input[type=text] { display:block; width:100%; font:inherit; padding:10px; border:1px solid #9fb3c8; border-radius:8px; }
+.note { font-size:15px; color:#4a6076; margin:6px 0; overflow-wrap:anywhere; }
+.warn { color:var(--warn); font-weight:600; }
+#qr svg { width:230px; height:230px; display:block; }
+#host .top { display:grid; grid-template-columns:260px 1fr; gap:18px; }
+@media (max-width:650px) { #host .top { grid-template-columns:1fr; } }
+.pages { display:flex; flex-wrap:wrap; gap:10px; }
+.pages img { height:190px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:zoom-in; display:block; }
+.pages figure { margin:0; font-size:14px; text-align:center; }
+h2 { font-size:17px; margin:0 0 8px; }
+#zoom { position:fixed; inset:0; background:#000c; overflow:auto; text-align:center; z-index:9; cursor:zoom-out; }
+#zoom img { max-width:96%; margin:12px; background:#fff; }
+#edit canvas { width:100%; display:block; touch-action:none; border-radius:8px; background:#222; }
+#prev { width:100%; border:1px solid var(--line); border-radius:8px; display:block; }
+#queue div { padding:5px 0; border-top:1px solid var(--line); font-size:15px; }
+</style>
+</head>
+<body>
+<header><h1 id="ttl">Quét bài học sinh</h1><span class="st" id="st">Đang kết nối…</span></header>
+
+<main id="host" hidden>
+  <div class="card top">
+    <div id="qr"></div>
+    <div>
+      <p><b>Bước 1.</b> Chọn thư mục để lưu ảnh bài.</p>
+      <div class="row"><button class="main" id="pick">Chọn thư mục lưu</button></div>
+      <p class="note" id="dirTxt">Chưa chọn thư mục.</p>
+      <p><b>Bước 2.</b> Lấy điện thoại quét mã QR. Giữ trang này mở trong lúc chụp.</p>
+      <p class="note" id="lnk"></p>
+      <p class="note">Nên dùng chung Wi-Fi. Ảnh đi thẳng từ điện thoại sang máy này. Đừng chiếu mã QR cho lớp xem.</p>
+    </div>
+  </div>
+  <p id="cnt" class="note">Chưa nhận trang nào.</p>
+  <div id="groups"></div>
+</main>
+
+<main id="phone" hidden>
+  <div id="shoot">
+    <div class="card row">
+      <label>Lớp <input type="text" id="cls" autocomplete="off" placeholder="8A"></label>
+      <label>Mã học sinh <input type="text" id="stu" autocomplete="off" placeholder="01"></label>
+    </div>
+    <div class="card">
+      <div class="row"><button class="main" id="bCam" style="font-size:20px;padding:18px">📷 Chụp một trang</button></div>
+      <div class="row" style="margin-top:10px"><button id="bLib">Lấy ảnh có sẵn</button><button id="bNext">Học sinh tiếp theo ›</button></div>
+      <p class="note">Đặt bài trên mặt bàn sẫm màu. Chụp đủ 4 góc giấy.</p>
+      <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
+      <input type="file" id="fLib" accept="image/*" multiple hidden>
+    </div>
+    <div class="card"><b id="qSum">Chưa có trang nào.</b><div id="queue"></div></div>
+  </div>
+  <div id="edit" hidden>
+    <p class="note" id="eMsg"></p>
+    <canvas id="cv"></canvas><img id="prev" alt="Trang sau khi nắn" hidden>
+    <div class="row" style="margin-top:10px">
+      <button id="bMode">Kiểu: Rõ màu</button><button id="bRot">Xoay ↻</button><button id="bPrev">Xem thử</button>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="bCancel">Bỏ ảnh này</button><button class="main" id="bSend">Gửi trang ✓</button></div>
+  </div>
+</main>
+<div id="zoom" hidden><img alt="Trang bài phóng to"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const WEB_URL = 'https://vuongmxv2-ops.github.io/giao-tien-smart/quetbai/';
+const TOPIC = 'quetbai-gts/v1/';
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const LIB_MQTT = ['https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js', 'https://unpkg.com/mqtt@5/dist/mqtt.min.js'];
+const LIB_QR = ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js', 'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'];
+const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+const Q = new URLSearchParams(location.search);
+const ROOM = (Q.get('p') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+const ls = { get(k) { try { return localStorage.getItem('quetbai-' + k) || ''; } catch (e) { return ''; } }, set(k, v) { try { localStorage.setItem('quetbai-' + k, v); } catch (e) {} } };
+const rid = n => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(n))].map(x => A[x % 32]).join(''); };
+const setSt = (on, t) => { $('#st').classList.toggle('on', on); $('#st').textContent = t; };
+
+function loadScript(srcs) {
+  return new Promise((res, rej) => {
+    let i = 0;
+    const next = () => {
+      if (i >= srcs.length) return rej(new Error('lib'));
+      const s = document.createElement('script'); s.src = srcs[i++];
+      s.onload = res; s.onerror = () => { s.remove(); next(); };
+      document.head.appendChild(s);
+    };
+    next();
+  });
+}
+async function mq(bi, sub, onMsg) {
+  if (!window.mqtt) await loadScript(LIB_MQTT);
+  return new Promise((res, rej) => {
+    const c = window.mqtt.connect(BROKERS[bi], { connectTimeout: 7000, reconnectPeriod: 2000, clean: true, clientId: 'qb' + rid(9) });
+    let ok = false;
+    const to = setTimeout(() => { if (!ok) { c.end(true); rej(new Error('timeout')); } }, 8000);
+    c.on('connect', () => c.subscribe(sub, { qos: 0 }, () => { if (!ok) { ok = true; clearTimeout(to); res(c); } }));
+    c.on('message', (t, b) => { try { onMsg(JSON.parse(new TextDecoder().decode(b))); } catch (e) {} });
+    c.on('error', () => {});
+  });
+}
+const waitIce = (pc, ms) => new Promise(res => {
+  if (pc.iceGatheringState === 'complete') return res();
+  const t = setTimeout(res, ms);
+  pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+});
+
+/* ================= XỬ LÝ ẢNH ================= */
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+const polyArea = p => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return Math.abs(a) / 2; };
+function hull(pts) {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = ps => { const r = []; for (const p of ps) { while (r.length > 1 && cr(r[r.length - 2], r[r.length - 1], p) <= 0) r.pop(); r.push(p); } r.pop(); return r; };
+  return half(pts).concat(half(pts.slice().reverse()));
+}
+// Tìm 4 góc giấy: vùng sáng, ít màu, lớn nhất, gần giống tứ giác nhất
+function detect(src) {
+  const k = 360 / Math.max(src.width, src.height), w = Math.round(src.width * k), h = Math.round(src.height * k);
+  const c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h), b = new Float32Array(w * h);
+  for (let i = 0; i < g.length; i++) g[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+  const R = 2, hist = new Array(256).fill(0);
+  for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) {
+    let s = 0, n = 0;
+    for (let j = Math.max(0, y - R); j <= Math.min(h - 1, y + R); j++) for (let i = Math.max(0, X - R); i <= Math.min(w - 1, X + R); i++) { s += g[j * w + i]; n++; }
+    const v = b[y * w + X] = s / n; hist[v | 0]++;
+  }
+  let sum = 0; hist.forEach((v, i) => sum += v * i);
+  let wB = 0, sB = 0, best = -1, ot = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue; const wF = g.length - wB; if (!wF) break;
+    sB += t * hist[t]; const m = sB / wB - (sum - sB) / wF, v = wB * wF * m * m;
+    if (v > best) { best = v; ot = t; }
+  }
+  let win = null;
+  for (const dt of [0, -15, 15, -30, 30, -45, 45]) {
+    const t = ot + dt; if (t < 25 || t > 245) continue;
+    const seen = new Uint8Array(w * h), st = new Int32Array(w * h);
+    let comp = null;
+    for (let s0 = 0; s0 < seen.length; s0++) {
+      if (seen[s0] || b[s0] <= t) continue;
+      let sp = 0, n = 0; const lo = new Int32Array(h).fill(w), hi = new Int32Array(h).fill(-1);
+      st[sp++] = s0; seen[s0] = 1;
+      const push = q => { if (!seen[q] && b[q] > t) { seen[q] = 1; st[sp++] = q; } };
+      while (sp) {
+        const q = st[--sp], X = q % w, y = (q - X) / w; n++;
+        if (X < lo[y]) lo[y] = X; if (X > hi[y]) hi[y] = X;
+        if (X) push(q - 1); if (X < w - 1) push(q + 1); if (y) push(q - w); if (y < h - 1) push(q + w);
+      }
+      if (!comp || n > comp.n) comp = { n, lo, hi };
+    }
+    if (!comp || comp.n < .12 * w * h) continue;
+    const pts = [];
+    for (let y = 0; y < h; y++) if (comp.hi[y] >= 0) pts.push([comp.lo[y], y], [comp.hi[y] + 1, y]);
+    let H = hull(pts); const HA = polyArea(H);
+    // bớt điểm: bỏ dần điểm ít ảnh hưởng nhất
+    while (H.length > 26) {
+      let mi = 0, ma = 1e9;
+      for (let i = 0; i < H.length; i++) { const a = polyArea([H[(i + H.length - 1) % H.length], H[i], H[(i + 1) % H.length]]); if (a < ma) { ma = a; mi = i; } }
+      H.splice(mi, 1);
+    }
+    let q = null, qa = 0; const n = H.length;
+    for (let i = 0; i < n - 3; i++) for (let j = i + 1; j < n - 2; j++) for (let l = j + 1; l < n - 1; l++) for (let m = l + 1; m < n; m++) {
+      const p = [H[i], H[j], H[l], H[m]], a = polyArea(p); if (a > qa) { qa = a; q = p; }
+    }
+    if (!q) continue;
+    // vùng sáng dính mép ảnh thường là mặt bàn trắng: không nhận bừa
+    if (q.filter(p => p[0] < w * .02 || p[0] > w * .98 || p[1] < h * .02 || p[1] > h * .98).length >= 2) continue;
+    const fit = qa / HA, fill = comp.n / HA, part = qa / (w * h);
+    if (fit < .9 || fill < .68 || part < .12 || part > .985) continue;
+    const score = fit * fit * fill;
+    if (!win || score > win.score) win = { score, q };
+  }
+  const W = src.width, Hh = src.height;
+  if (!win) { const m = .03; return { ok: false, q: [[W * m, Hh * m], [W * (1 - m), Hh * m], [W * (1 - m), Hh * (1 - m)], [W * m, Hh * (1 - m)]] }; }
+  const q = order(win.q.map(p => [p[0] / k, p[1] / k]));
+  const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
+  return { ok: true, q: q.map(p => [Math.min(W, Math.max(0, cx + (p[0] - cx) * 1.012)), Math.min(Hh, Math.max(0, cy + (p[1] - cy) * 1.012))]) };
+}
+// sắp theo chiều kim đồng hồ, bắt đầu từ góc trên trái
+function order(q) {
+  const cx = q.reduce((s, p) => s + p[0], 0) / 4, cy = q.reduce((s, p) => s + p[1], 0) / 4;
+  q = q.slice().sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+  let s = 0; q.forEach((p, i) => { if (p[0] + p[1] < q[s][0] + q[s][1]) s = i; });
+  return q.slice(s).concat(q.slice(0, s));
+}
+function warp(src, q) {
+  const D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const wd = Math.max(D(q[0], q[1]), D(q[3], q[2])), ht = Math.max(D(q[0], q[3]), D(q[1], q[2]));
+  let ar = ht / wd;
+  for (const a of [Math.SQRT2, Math.SQRT1_2]) if (Math.abs(ar / a - 1) < .12) ar = a;
+  const L = Math.min(2200, Math.max(1200, Math.max(wd, ht)));
+  const w = Math.round(ar >= 1 ? L / ar : L), h = Math.round(ar >= 1 ? L : L * ar);
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+  const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1 || 1e-9, G = (sx * dy2 - dx2 * sy) / den, H = (dx1 * sy - sx * dy1) / den;
+  const A = x1 - x0 + G * x1, B = x3 - x0 + H * x3, C = y1 - y0 + G * y1, E = y3 - y0 + H * y3;
+  const sw = src.width, sh = src.height, S = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, sw, sh).data;
+  const out = mk(w, h), o = out.getContext('2d'), im = o.createImageData(w, h), T = im.data;
+  for (let y = 0, p = 0; y < h; y++) for (let x = 0; x < w; x++, p += 4) {
+    const u = (x + .5) / w, v = (y + .5) / h, z = G * u + H * v + 1;
+    const X = Math.max(0, Math.min(sw - 1.001, (A * u + B * v + x0) / z)), Y = Math.max(0, Math.min(sh - 1.001, (C * u + E * v + y0) / z));
+    const i = X | 0, j = Y | 0, fx = X - i, fy = Y - j, a = (j * sw + i) * 4, r = i + 1 < sw ? 4 : 0, b = j + 1 < sh ? a + sw * 4 : a;
+    for (let n = 0; n < 3; n++) T[p + n] = (S[a + n] * (1 - fx) + S[a + r + n] * fx) * (1 - fy) + (S[b + n] * (1 - fx) + S[b + r + n] * fx) * fy;
+    T[p + 3] = 255;
+  }
+  o.putImageData(im, 0, 0); return out;
+}
+// Làm nền trắng: ước lượng ánh sáng nền từng ô rồi chia đi
+function enhance(c, mode) {
+  if (mode === 2) return c;
+  const w = c.width, h = c.height, x = c.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, w, h), d = im.data;
+  const N = 32, gw = Math.ceil(w / N), gh = Math.ceil(h / N), G = [0, 1, 2].map(() => new Float32Array(gw * gh));
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) for (let n = 0; n < 3; n++) {
+    const v = [];
+    for (let y = gy * N; y < Math.min(h, gy * N + N); y += 3) for (let X = gx * N; X < Math.min(w, gx * N + N); X += 3) v.push(d[(y * w + X) * 4 + n]);
+    v.sort((a, b) => a - b); G[n][gy * gw + gx] = Math.max(30, v[(v.length * .8) | 0]);
+  }
+  for (let n = 0; n < 3; n++) for (const op of ['max', 'avg', 'avg']) {   // lấp ô bị chữ/hình che rồi làm mượt
+    const s = G[n].slice();
+    for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+      let m = 0, t = 0, k = 0;
+      for (let j = Math.max(0, gy - 1); j <= Math.min(gh - 1, gy + 1); j++) for (let i = Math.max(0, gx - 1); i <= Math.min(gw - 1, gx + 1); i++) { const q = s[j * gw + i]; m = Math.max(m, q); t += q; k++; }
+      G[n][gy * gw + gx] = op === 'max' ? m * .5 + s[gy * gw + gx] * .5 : t / k;
+    }
+  }
+  for (let y = 0, p = 0; y < h; y++) {
+    const fy = Math.max(0, Math.min(gh - 1, y / N - .5)), j = Math.min(Math.max(0, gh - 2), fy | 0), ty = fy - j, j2 = Math.min(gh - 1, j + 1);
+    for (let X = 0; X < w; X++, p += 4) {
+      const fx = Math.max(0, Math.min(gw - 1, X / N - .5)), i = Math.min(Math.max(0, gw - 2), fx | 0), tx = fx - i, i2 = Math.min(gw - 1, i + 1);
+      for (let n = 0; n < 3; n++) {
+        const g = G[n], bg = (g[j * gw + i] * (1 - tx) + g[j * gw + i2] * tx) * (1 - ty) + (g[j2 * gw + i] * (1 - tx) + g[j2 * gw + i2] * tx) * ty;
+        const v = d[p + n] / bg; d[p + n] = Math.max(0, Math.min(255, (v - .22) / .72 * 255));
+      }
+      if (mode === 1) d[p] = d[p + 1] = d[p + 2] = d[p] * .299 + d[p + 1] * .587 + d[p + 2] * .114;
+    }
+  }
+  x.putImageData(im, 0, 0); return c;
+}
+async function loadPhoto(file) {
+  const u = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = u;
+    await new Promise((res, rej) => { im.onload = res; im.onerror = () => rej(new Error('ảnh')); });   // trình duyệt tự xoay theo thông tin ảnh
+    const k = Math.min(1, 2800 / Math.max(im.naturalWidth, im.naturalHeight)), c = mk(im.naturalWidth * k, im.naturalHeight * k);
+    const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return c;
+  } finally { URL.revokeObjectURL(u); }
+}
+function rot90(c) { const o = mk(c.height, c.width), x = o.getContext('2d', { willReadFrequently: true }); x.translate(o.width, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); return o; }
+window.quetbai = { detect, warp, enhance };
+
+if (ROOM) phone(); else host();
+
+/* ================= ĐIỆN THOẠI ================= */
+function phone() {
+  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài học sinh';
+  let bi = +Q.get('b') || 0; if (!BROKERS[bi]) bi = 0;
+  let cl = null, pc = null, sid = '', dc = null, last = 0, sending = false, waiting = null;
+  const pages = [], files = [];
+  const linked = () => !!dc && dc.readyState === 'open';
+  const pub = o => { if (cl && cl.connected) cl.publish(TOPIC + ROOM + '/h', JSON.stringify(o)); };
+  function refresh() {
+    if (linked()) setSt(true, 'Đã nối máy tính ✓');
+    else setSt(false, !cl ? 'Đang kết nối…' : !cl.connected ? 'Mất mạng, đang nối lại…' : 'Chưa thấy máy tính');
+  }
+  async function offer() {
+    if (!cl || !cl.connected) return;
+    last = Date.now();
+    if (pc) pc.close();
+    const my = pc = new RTCPeerConnection({ iceServers: ICE }), id = sid = rid(8), ch = dc = my.createDataChannel('bai');
+    ch.onopen = () => { refresh(); pump(); };
+    ch.onclose = () => { if (dc === ch && waiting) waiting(false); refresh(); };
+    ch.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'ack' && waiting) waiting(m.id, m.saved); } catch (_) {} };
+    my.onconnectionstatechange = () => { if (my === pc && my.connectionState === 'failed' && waiting) waiting(false); refresh(); };
+    try {
+      await my.setLocalDescription(await my.createOffer()); await waitIce(my, 2500);
+      if (my === pc) pub({ t: 'offer', id, sdp: my.localDescription.sdp });
+    } catch (e) {}
+  }
+  mq(bi, TOPIC + ROOM + '/p', async m => {
+    if (m.t === 'hello') { if (Date.now() - last > 1500) offer(); }
+    else if (m.t === 'answer' && m.id === sid && pc && !pc.currentRemoteDescription) { try { await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }); } catch (e) {} }
+  }).then(c => { cl = c; offer(); c.on('connect', () => { if (!linked()) offer(); }); }).catch(() => setSt(false, 'Không có mạng. Tải lại trang.'));
+  setInterval(() => { refresh(); if (linked()) { if (pc.connectionState === 'disconnected' && Date.now() - last > 12000) offer(); } else if (Date.now() - last > 9000) offer(); }, 1500);
+
+  async function pump() {
+    if (sending) return; sending = true;
+    try {
+      let p;
+      while (linked() && (p = pages.find(x => !x.done))) {
+        const ch = dc; p.txt = 'đang gửi…'; list();
+        let to;
+        const ack = new Promise(res => { waiting = (id, saved) => { if (id === false) res(null); else if (id === p.id) res({ saved }); }; to = setTimeout(() => res(null), 60000); });
+        try {
+          const buf = await p.blob.arrayBuffer();
+          ch.send(JSON.stringify({ t: 'page', id: p.id, cls: p.cls, stu: p.stu, size: buf.byteLength }));
+          for (let o = 0; o < buf.byteLength && ch.readyState === 'open'; o += 16384) {
+            ch.send(buf.slice(o, o + 16384));
+            while (ch.bufferedAmount > 1e6 && ch.readyState === 'open') await new Promise(r => setTimeout(r, 20));
+          }
+          if (ch.readyState !== 'open') waiting(false);
+        } catch (e) { waiting(false); }
+        const a = await ack; clearTimeout(to); waiting = null;
+        if (a) { p.done = true; p.blob = null; p.txt = a.saved ? 'đã lưu vào máy tính ✓' : 'máy tính đã nhận, chưa lưu (chọn thư mục trên máy tính)'; }
+        else { p.txt = 'chưa gửi được, sẽ gửi lại'; await new Promise(r => setTimeout(r, 1500)); }
+        list();
+      }
+    } finally { sending = false; }
+  }
+  function list() {
+    const left = pages.filter(p => !p.done).length;
+    $('#qSum').textContent = pages.length ? 'Đã gửi ' + (pages.length - left) + '/' + pages.length + ' trang' + (left ? '. Đừng đóng trang này.' : '') : 'Chưa có trang nào.';
+    $('#queue').textContent = '';
+    pages.slice(-12).reverse().forEach(p => { const d = document.createElement('div'); d.textContent = p.cls + ' – ' + p.stu + ': ' + p.txt; $('#queue').append(d); });
+  }
+  addEventListener('beforeunload', e => { if (files.length || src || pages.some(p => !p.done)) e.preventDefault(); });
+
+  const cls = $('#cls'), stu = $('#stu'); cls.value = ls.get('cls'); stu.value = ls.get('stu') || '01';
+  cls.oninput = () => ls.set('cls', cls.value); stu.oninput = () => ls.set('stu', stu.value);
+  const ready = () => { if (cls.value.trim() && stu.value.trim()) return true; (cls.value.trim() ? stu : cls).focus(); alert('Thầy điền Lớp và Mã học sinh trước nhé.'); return false; };
+  $('#bCam').onclick = () => { if (ready()) $('#fCam').click(); };
+  $('#bLib').onclick = () => { if (ready()) $('#fLib').click(); };
+  $('#bNext').onclick = () => {
+    const m = stu.value.match(/^(.*?)(\d+)\s*$/);
+    if (!m) { stu.value = ''; stu.focus(); return; }
+    stu.value = m[1] + String(+m[2] + 1).padStart(m[2].length, '0'); ls.set('stu', stu.value);
+  };
+  for (const f of [$('#fCam'), $('#fLib')]) f.onchange = () => { files.push(...f.files); f.value = ''; nextFile(); };
+
+  /* chỉnh góc */
+  let src = null, q = null, ok = false, drag = -1, mode = 0, busy = false;
+  const MODES = ['Rõ màu', 'Đen trắng', 'Ảnh gốc'], cv = $('#cv'), cx = cv.getContext('2d');
+  async function nextFile() {
+    if (src) return;
+    const f = files.shift();
+    $('#edit').hidden = !f; $('#shoot').hidden = !!f;
+    if (!f) return;
+    $('#eMsg').textContent = 'Đang tìm mép giấy…'; showPrev(false);
+    try { src = await loadPhoto(f); } catch (e) { alert('Không mở được ảnh này. Thầy chụp lại giúp em.'); src = null; return nextFile(); }
+    find();
+  }
+  function find() {
+    const r = detect(src); q = r.q; ok = r.ok;
+    $('#eMsg').className = 'note' + (ok ? '' : ' warn');
+    $('#eMsg').textContent = ok ? 'Đã tìm thấy mép giấy. Nếu lệch, kéo chấm tròn về đúng góc.' : 'Chưa tìm được mép giấy. Kéo 4 chấm tròn về 4 góc giấy.';
+    showPrev(false); draw(); scrollTo(0, 0);
+  }
+  function draw() {
+    const k = 1000 / Math.max(src.width, src.height);
+    cv.width = src.width * k; cv.height = src.height * k;
+    cx.drawImage(src, 0, 0, cv.width, cv.height);
+    const u = cv.width / (cv.clientWidth || cv.width);
+    cx.beginPath(); q.forEach((p, i) => cx[i ? 'lineTo' : 'moveTo'](p[0] * k, p[1] * k)); cx.closePath();
+    cx.lineWidth = 3 * u; cx.strokeStyle = '#19c15b'; cx.stroke();
+    q.forEach((p, i) => { cx.beginPath(); cx.arc(p[0] * k, p[1] * k, 13 * u, 0, 7); cx.fillStyle = i === drag ? '#ffd34d99' : '#19c15b88'; cx.fill(); cx.strokeStyle = '#fff'; cx.stroke(); });
+    if (drag >= 0) {   // kính lúp ở phía đối diện
+      const p = q[drag], r = 55 * u, lx = p[0] * k < cv.width / 2 ? cv.width - r : r, s = r / k / 2;
+      cx.save(); cx.beginPath(); cx.arc(lx, r, r, 0, 7); cx.fillStyle = '#222'; cx.fill(); cx.clip();
+      cx.drawImage(src, p[0] - s, p[1] - s, 2 * s, 2 * s, lx - r, 0, 2 * r, 2 * r);
+      cx.beginPath(); cx.moveTo(lx - r, r); cx.lineTo(lx + r, r); cx.moveTo(lx, 0); cx.lineTo(lx, 2 * r);
+      cx.lineWidth = u; cx.strokeStyle = 'red'; cx.stroke(); cx.restore();
+    }
+  }
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * src.width, (e.clientY - r.top) / r.height * src.height]; };
+  let off = [0, 0];
+  cv.onpointerdown = e => {
+    if (!src) return; const p = pos(e); let b = 0, bd = 1e9;
+    q.forEach((c, i) => { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < bd) { bd = d; b = i; } });
+    if (bd / src.width * cv.clientWidth > 70) return;
+    drag = b; off = [q[b][0] - p[0], q[b][1] - p[1]]; try { cv.setPointerCapture(e.pointerId); } catch (_) {} draw();
+  };
+  cv.onpointermove = e => { if (drag < 0) return; const p = pos(e); q[drag] = [Math.max(0, Math.min(src.width, p[0] + off[0])), Math.max(0, Math.min(src.height, p[1] + off[1]))]; draw(); };
+  cv.onpointerup = cv.onpointercancel = () => { if (drag >= 0) { drag = -1; q = order(q); draw(); } };
+  const render = () => enhance(warp(src, q), mode);
+  function showPrev(on) {
+    $('#prev').hidden = !on; cv.hidden = on; $('#bPrev').textContent = on ? 'Chỉnh góc' : 'Xem thử';
+    if (on) $('#prev').src = render().toDataURL('image/jpeg', .8);
+  }
+  $('#bPrev').onclick = () => { const on = $('#prev').hidden; showPrev(on); if (!on) draw(); };
+  $('#bMode').onclick = () => { mode = (mode + 1) % 3; $('#bMode').textContent = 'Kiểu: ' + MODES[mode]; if (!$('#prev').hidden) showPrev(true); };
+  $('#bRot').onclick = () => {
+    const H = src.height, on = !$('#prev').hidden;
+    src = rot90(src); q = order(q.map(p => [H - p[1], p[0]])); if (on) showPrev(true); else draw();
+  };
+  $('#bCancel').onclick = () => { src = null; nextFile(); };
+  $('#bSend').onclick = async () => {
+    if (busy || !src) return; busy = true; $('#bSend').disabled = true; $('#bSend').textContent = 'Đang xử lý…';
+    await new Promise(r => setTimeout(r, 30));
+    try {
+      const c = render(), blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+      if (!blob) throw new Error('jpg');
+      pages.push({ id: rid(10), cls: cls.value.trim(), stu: stu.value.trim(), blob, done: false, txt: 'chờ gửi' });
+      src = null; list(); pump(); nextFile();
+    } catch (e) { alert('Không xử lý được ảnh này. Thầy thử lại.'); }
+    busy = false; $('#bSend').disabled = false; $('#bSend').textContent = 'Gửi trang ✓';
+  };
+}
+
+/* ================= MÁY TÍNH ================= */
+function host() {
+  $('#host').hidden = false;
+  let room = ls.get('room'); if (!/^[A-Z0-9]{10}$/.test(room)) { room = rid(10); ls.set('room', room); }
+  let cl = null, pc = null, live = false, dir = null, chain = Promise.resolve();
+  const got = [], seen = new Map();
+  const clean = s => (String(s || '').normalize('NFC').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 50) || 'Chua ro').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '_$1');
+  const pub = o => { if (cl && cl.connected) cl.publish(TOPIC + room + '/p', JSON.stringify(o)); };
+
+  /* thư mục lưu, nhớ cho lần sau */
+  const db = () => new Promise((res, rej) => { const r = indexedDB.open('quetbai', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const kv = async (v) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('k', v ? 'readwrite' : 'readonly').objectStore('k'), r = v ? t.put(v, 'dir') : t.get('dir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); };
+  let old = null; kv().then(h => { if (h && !dir) { old = h; $('#pick').textContent = 'Dùng lại thư mục “' + h.name + '”'; } }).catch(() => {});
+  async function choose() {
+    if (!window.showDirectoryPicker) { $('#dirTxt').textContent = 'Trình duyệt này không chọn được thư mục. Hãy mở bằng Chrome, Edge hoặc Cốc Cốc.'; return; }
+    try {
+      let h = null;
+      if (old) { if (await old.requestPermission({ mode: 'readwrite' }) === 'granted') h = old; old = null; }
+      if (!h) h = await window.showDirectoryPicker({ mode: 'readwrite' });
+      setDir(h); kv(h).catch(() => {});
+    } catch (e) { $('#pick').textContent = 'Chọn thư mục lưu'; }
+  }
+  function setDir(h) {
+    dir = h; $('#pick').textContent = 'Đổi thư mục'; $('#dirTxt').textContent = 'Đang lưu vào thư mục: ' + h.name;
+    got.forEach(g => { if (!g.saved) save(g); });
+  }
+  $('#pick').onclick = choose;
+  function save(g) {
+    if (!dir) return Promise.resolve(false);
+    return chain = chain.catch(() => {}).then(async () => {
+      if (g.saved) return true;
+      try {
+        const a = await dir.getDirectoryHandle(clean(g.cls), { create: true }), s = await a.getDirectoryHandle(clean(g.stu), { create: true });
+        let n = 0; for await (const k of s.keys()) { const m = /^trang-(\d+)\.jpg$/i.exec(k); if (m) n = Math.max(n, +m[1]); }
+        g.name = 'trang-' + String(n + 1).padStart(2, '0') + '.jpg';
+        const w = await (await s.getFileHandle(g.name, { create: true })).createWritable();
+        await w.write(g.blob); await w.close(); g.saved = true;
+      } catch (e) { g.err = true; $('#dirTxt').textContent = 'Không ghi được vào thư mục. Bấm nút để chọn lại thư mục.'; dir = null; $('#pick').textContent = 'Chọn thư mục lưu'; }
+      show(); return !!g.saved;
+    });
+  }
+  function show() {
+    const un = got.filter(g => !g.saved).length;
+    $('#cnt').textContent = 'Đã nhận ' + got.length + ' trang' + (un ? ', còn ' + un + ' trang CHƯA LƯU. Hãy chọn thư mục.' : ', đã lưu hết.');
+    $('#cnt').className = 'note' + (un ? ' warn' : '');
+    const m = new Map(); got.slice().reverse().forEach(g => { const k = g.cls + ' – ' + g.stu; if (!m.has(k)) m.set(k, []); m.get(k).unshift(g); });
+    $('#groups').textContent = '';
+    m.forEach((gs, k) => {
+      const c = document.createElement('div'); c.className = 'card';
+      const t = document.createElement('h2'); t.textContent = k; const p = document.createElement('div'); p.className = 'pages';
+      gs.forEach((g, i) => {
+        const f = document.createElement('figure'), im = document.createElement('img'), l = document.createElement('figcaption');
+        im.src = g.url; im.alt = k + ' trang ' + (i + 1); im.onclick = () => { $('#zoom img').src = g.url; $('#zoom').hidden = false; };
+        l.textContent = g.saved ? g.name + ' ✓' : 'chưa lưu'; f.append(im, l); p.append(f);
+      });
+      c.append(t, p); $('#groups').append(c);
+    });
+  }
+  $('#zoom').onclick = () => { $('#zoom').hidden = true; };
+  addEventListener('beforeunload', e => { if (got.some(g => !g.saved)) e.preventDefault(); });
+
+  function bind(ch) {
+    ch.binaryType = 'arraybuffer'; let cur = null;
+    const ack = async (id, g) => { const s = await save(g); if (ch.readyState === 'open') ch.send(JSON.stringify({ t: 'ack', id, saved: s })); };
+    ch.onopen = () => { live = true; refresh(); };
+    if (ch.readyState === 'open') { live = true; refresh(); }
+    ch.onmessage = e => {
+      if (typeof e.data === 'string') {
+        let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+        cur = m.t === 'page' && m.size > 0 && m.size < 3e7 ? { m, parts: [], n: 0 } : null; return;
+      }
+      if (!cur) return;
+      cur.parts.push(e.data); cur.n += e.data.byteLength;
+      if (cur.n < cur.m.size) return;
+      const { m, parts, n } = cur; cur = null; if (n !== m.size) return;
+      let g = seen.get(m.id);   // gửi lại trang đã nhận: không lưu hai lần
+      if (!g) { const blob = new Blob(parts, { type: 'image/jpeg' }); g = { cls: clean(m.cls), stu: clean(m.stu), blob, url: URL.createObjectURL(blob), saved: false }; seen.set(m.id, g); got.push(g); show(); }
+      ack(m.id, g);
+    };
+  }
+  function refresh() {
+    const on = live && pc && pc.connectionState === 'connected';
+    if (on) setSt(true, 'Điện thoại đã nối ✓'); else setSt(false, !cl ? 'Đang kết nối…' : cl.connected ? 'Đang chờ điện thoại' : 'Mất mạng, đang nối lại…');
+  }
+  setInterval(refresh, 1200);
+  async function onMsg(m) {
+    if (m.t !== 'offer' || typeof m.sdp !== 'string') return;
+    if (pc) pc.close(); live = false;
+    const my = pc = new RTCPeerConnection({ iceServers: ICE });
+    my.ondatachannel = e => { if (my === pc) { bind(e.channel); e.channel.onclose = () => { if (my === pc) { live = false; refresh(); } }; } };
+    try {
+      await my.setRemoteDescription({ type: 'offer', sdp: m.sdp }); await my.setLocalDescription(await my.createAnswer()); await waitIce(my, 2500);
+      if (my === pc) pub({ t: 'answer', id: m.id, sdp: my.localDescription.sdp });
+    } catch (e) {}
+    refresh();
+  }
+  (async () => {
+    let bi = 0;
+    for (let i = 0; i < BROKERS.length && !cl; i++) { try { cl = await mq(i, TOPIC + room + '/h', onMsg); bi = i; } catch (e) {} }
+    if (!cl) { setSt(false, 'Không có mạng. Tải lại trang.'); return; }
+    cl.on('connect', () => pub({ t: 'hello' }));
+    const link = (location.protocol === 'https:' ? location.href.split(/[?#]/)[0] : WEB_URL) + '?p=' + room + '&b=' + bi;
+    $('#lnk').textContent = 'Hoặc gõ địa chỉ: ' + link;
+    try { await loadScript(LIB_QR); const q = window.qrcode(0, 'L'); q.addData(link); q.make(); $('#qr').innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch (e) { $('#qr').textContent = 'Không tạo được mã QR.'; }
+    pub({ t: 'hello' }); refresh();
+  })();
+  window.quetbai.setDir = setDir; window.quetbai.room = room;
+}
+})();
+</script>
+</body>
+</html>
