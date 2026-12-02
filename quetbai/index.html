@@ -49,11 +49,36 @@ h2 { font-size:17px; margin:0 0 8px; }
 #camN.bad { color:#ffc46b; }
 #shut { width:74px; height:74px; border-radius:50%; background:#fff; border:6px solid #8fa3b8; padding:0; }
 #camEnd { justify-self:end; }
+#tabs { display:flex; gap:8px; padding:10px 16px 0; max-width:1200px; margin:auto; }
+#tabs button[aria-selected=true] { background:var(--blue); border-color:var(--blue); color:#fff; }
+#cham { max-width:1500px; }
+#cham table { border-collapse:collapse; width:100%; }
+#cham th, #cham td { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; font-size:16px; }
+#cham td button { padding:5px 14px; }
+#cham tr.an { opacity:.5; }
+.t-cho { color:var(--warn); } .t-nhap { color:var(--blue); } .t-duyet { color:var(--ok); }
+#cham select, #cham textarea { display:block; width:100%; font:inherit; padding:9px; border:1px solid #9fb3c8; border-radius:8px; background:#fff; }
+#cham input.bad { border-color:#d00; background:#fee; }
+#cham .deb label { margin-bottom:8px; }
+#oGrid { display:grid; grid-template-columns:300px 1fr; gap:14px; align-items:start; }
+#oSide { position:sticky; top:8px; max-height:96vh; overflow:auto; }
+#oSide label { margin-bottom:8px; }
+#sY input { width:80px; padding:4px 8px; }
+@media (max-width:800px) { #oGrid { grid-template-columns:1fr; } #oSide { position:static; max-height:none; } }
+svg.pg { display:block; width:100%; background:#fff; margin-bottom:14px; border:1px solid var(--line); touch-action:pan-y; user-select:none; }
+svg.pg text { font-family:"Segoe Print",cursive; fill:#e01010; stroke:#fff; stroke-width:9px; paint-order:stroke; stroke-linejoin:round; }
+svg.pg .ix { font-family:"Times New Roman",serif; font-style:italic; }
+svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; pointer-events:all; }
+#oPages .mk { cursor:move; }
+#cPrint { display:none; }
+@media print { @page { size:A4; margin:0; } body { background:#fff; } body > *:not(#cham), #cham > *:not(#cPrint) { display:none !important; } main#cham { padding:0; margin:0; max-width:none; } #cPrint { display:block; } #cPrint svg.pg { width:210mm; height:296.5mm; border:0; margin:0; break-after:page; } }
 </style>
 </head>
 <body>
 <header><h1 id="ttl">Quét bài học sinh</h1><span class="st" id="st">Đang kết nối…</span></header>
 
+<nav id="tabs" role="tablist" hidden><button role="tab" id="tQ" aria-selected="true">Quét bài</button><button role="tab" id="tC" aria-selected="false">Chấm bài</button></nav>
+<main id="cham" hidden></main>
 <main id="host" hidden>
   <div class="card top">
     <div id="qr"></div>
@@ -690,7 +715,7 @@ function host() {
     } catch (e) { $('#pick').textContent = 'Chọn thư mục lưu'; }
   }
   function setDir(h) {
-    dir = h; $('#pick').textContent = 'Đổi thư mục'; $('#dirTxt').textContent = 'Đang lưu vào thư mục: ' + h.name;
+    dir = window.quetbai.dir = h; $('#pick').textContent = 'Đổi thư mục'; $('#dirTxt').textContent = 'Đang lưu vào thư mục: ' + h.name;
     got.forEach(g => { if (!g.saved) save(g); });
   }
   $('#pick').onclick = choose;
@@ -773,6 +798,15 @@ function host() {
     try { await loadScript(LIB_QR); const q = window.qrcode(0, 'L'); q.addData(link); q.make(); $('#qr').innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch (e) { $('#qr').textContent = 'Không tạo được mã QR.'; }
     pub({ t: 'hello' }); refresh();
   })();
+  $('#tabs').hidden = false;
+  const tab = c => { $('#host').hidden = c; $('#cham').hidden = !c; $('#tQ').setAttribute('aria-selected', !c); $('#tC').setAttribute('aria-selected', c); };
+  $('#tQ').onclick = () => tab(false);
+  $('#tC').onclick = async () => {
+    tab(true);
+    if (!window.quetbai.cham) { try { await loadScript(['cham.js']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
+    if (!dir) await choose();
+    window.quetbai.cham.open();
+  };
   window.quetbai.setDir = setDir; window.quetbai.room = room;
 }
 })();
