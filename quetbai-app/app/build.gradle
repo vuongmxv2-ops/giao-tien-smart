@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' version '8.7.3' }
+
+android {
+    namespace 'vn.giaotien.quetbai'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'vn.giaotien.quetbai'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+// trang gửi bài dùng chung với bản web (trên GitHub nằm ở quetbai/, trên máy nằm ở frontend/quetbai/)
+tasks.register('copyPage', Copy) {
+    from(file("$rootDir/../quetbai/index.html").exists() ? "$rootDir/../quetbai/index.html" : "$rootDir/../frontend/quetbai/index.html")
+    into "$projectDir/src/main/assets"
+}
+preBuild.dependsOn copyPage
+
+dependencies {
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1'
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}
