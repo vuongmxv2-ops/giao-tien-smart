@@ -803,7 +803,7 @@ function host() {
   $('#tQ').onclick = () => tab(false);
   $('#tC').onclick = async () => {
     tab(true);
-    if (!window.quetbai.cham) { try { await loadScript(['cham.js?v=2']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
+    if (!window.quetbai.cham) { try { await loadScript(['cham.js?v=3']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
     if (!dir) await choose();
     window.quetbai.cham.open();
   };
