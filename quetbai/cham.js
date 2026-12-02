@@ -59,7 +59,10 @@ async function load() {
     const used = new Set();
     for (const b of j.bai) { b.trang.forEach(t => used.add(t)); out.push({ ma: n, dir: h, b, saved: true }); }
     const rest = imgs.filter(i => !used.has(i));
-    if (rest.length) out.push({ ma: n, dir: h, saved: false, b: { id: rid(), stt: /^\d+$/.test(n) ? String(+n) : n, trang: rest, tt: '', de: '', diem: {}, nx: '', phe: {} } });
+    // trang tới sau của bài chưa chấm: gộp vào chính bài đó, không tách thành bài mới
+    const one = j.bai.length === 1 && !j.bai[0].an && (j.bai[0].tt === '' || j.bai[0].tt === 'cho') && !Object.keys(j.bai[0].diem || {}).length ? j.bai[0] : null;
+    if (rest.length && one) { one.trang = one.trang.concat(rest).sort(); await writeJson(h, 'cham.json', j); }
+    else if (rest.length) out.push({ ma: n, dir: h, saved: false, b: { id: rid(), stt: /^\d+$/.test(n) ? String(+n) : n, trang: rest, tt: '', de: '', diem: {}, nx: '', phe: {} } });
   }
   if (want !== cls) return;
   de = dj.de || []; out.sort((x, y) => String(x.b.stt).localeCompare(String(y.b.stt), 'vi', { numeric: true })); list = out; urls.forEach(u => URL.revokeObjectURL(u)); urls = new Map();
@@ -89,7 +92,7 @@ $('#cAsk').onclick = async () => {
   const p = picked().filter(x => !x.b.an); if (!p.length) return alert('Thầy chọn ít nhất một bài.');
   if (p.some(x => x.b.tt === 'dang') && !confirm('Có bài đang chấm. Gửi lệnh lại?')) return;
   const re = p.filter(x => x.b.tt === 'nhap' || x.b.tt === 'duyet'); if (re.length && !confirm(re.length + ' bài đã có điểm. Nhờ chấm lại các bài này?')) return;
-  try { for (const x of p) { x.b.tt = 'cho'; await put(x); } table(); const on = await duty(); $('#cMsg').textContent = 'Đã gửi lệnh chấm ' + p.length + ' bài.' + (on ? ' Claude đang nhận, kết quả tự hiện ở đây.' : ' Claude chưa trực. Thầy mở Claude và nhắn: trực chấm bài.'); } catch (e) { fail(e); }
+  try { for (const x of p) { if (!x.saved) { for await (const k of x.dir.keys()) if (/^trang-\d+\.jpe?g$/i.test(k) && !x.b.trang.includes(k) && !list.some(y => y !== x && y.ma === x.ma && y.b.trang.includes(k))) x.b.trang.push(k); x.b.trang.sort(); } x.b.tt = 'cho'; await put(x); } table(); const on = await duty(); $('#cMsg').textContent = 'Đã gửi lệnh chấm ' + p.length + ' bài.' + (on ? ' Claude đang nhận, kết quả tự hiện ở đây.' : ' Claude chưa trực. Thầy mở Claude và nhắn: trực chấm bài.'); } catch (e) { fail(e); }
 };
 $('#cTab').onclick = e => { const i = e.target.dataset.o; if (i !== undefined) open(list[i]).catch(fail); };
 
