@@ -72,10 +72,14 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
 #oPages .mk { cursor:move; }
 #cPrint { display:none; }
 @media print { @page { size:A4; margin:0; } body { background:#fff; } body > *:not(#cham), #cham > *:not(#cPrint) { display:none !important; } main#cham { padding:0; margin:0; max-width:none; } #cPrint { display:block; } #cPrint svg.pg { width:210mm; height:296.5mm; border:0; margin:0; break-after:page; } }
+.xr { display:flex; gap:10px; width:100%; align-items:center; margin-bottom:8px; text-align:left; }
+.xr .xt { flex:1; font-weight:400; font-size:15px; color:#4a6076; } .xr b { font-size:20px; }
+#xP img { width:100%; display:block; border:1px solid var(--line); margin-bottom:12px; background:#fff; }
+#xCls { font:inherit; padding:10px; border-radius:8px; flex:1; }
 </style>
 </head>
 <body>
-<header><h1 id="ttl">Quét bài học sinh <small style="font-weight:400;font-size:13px">bản 5</small></h1><span class="st" id="st">Đang kết nối…</span></header>
+<header><h1 id="ttl">Quét bài học sinh <small style="font-weight:400;font-size:13px">bản 6</small></h1><span class="st" id="st">Đang kết nối…</span></header>
 
 <nav id="tabs" role="tablist" hidden><button role="tab" id="tQ" aria-selected="true">Quét bài</button><button role="tab" id="tC" aria-selected="false">Chấm bài</button></nav>
 <main id="cham" hidden></main>
@@ -103,7 +107,7 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
     </div>
     <div class="card">
       <div class="row"><button class="main" id="bCam" style="font-size:20px;padding:18px">📷 Chụp liên tiếp</button></div>
-      <div class="row" style="margin-top:10px"><button id="bPair" hidden>Nối máy tính (quét mã QR)</button><button id="bOne">Máy ảnh điện thoại</button><button id="bLib">Lấy ảnh có sẵn</button></div>
+      <div class="row" style="margin-top:10px"><button id="bXem">Xem điểm</button><button id="bPair" hidden>Nối máy tính (quét mã QR)</button><button id="bOne">Máy ảnh điện thoại</button><button id="bLib">Lấy ảnh có sẵn</button></div>
       <p class="note">Đặt bài trên mặt bàn sẫm màu. Chụp đủ 4 góc giấy.</p>
       <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="fLib" accept="image/*" multiple hidden>
@@ -115,6 +119,10 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
       <div class="row" style="margin-top:10px"><button class="main" id="bAll" disabled>Gửi cả bài ✓</button><button id="bNext">Học sinh tiếp theo ›</button></div>
     </div>
     <div class="card"><b id="qSum">Chưa gửi trang nào.</b><div id="queue"></div></div>
+  </div>
+  <div id="xem" hidden>
+    <div id="xList"><div class="card row"><button id="xBack">‹ Quét bài</button><select id="xCls" aria-label="Lớp"></select><button id="xLoad">Làm mới</button></div><p class="note" id="xMsg"></p><div id="xRows"></div></div>
+    <div id="xOne" hidden><div class="card"><div class="row"><button id="xBack2">‹ Danh sách</button><button id="xPrev">Trước</button><button id="xNext">Sau</button></div><h2 id="xT" style="margin-top:12px"></h2><p class="note" id="xY"></p><p id="xNx"></p></div><div id="xP"></div></div>
   </div>
   <div id="edit" hidden>
     <p class="note" id="eMsg"></p>
@@ -390,7 +398,7 @@ if (ROOM) phone(); else host();
 
 /* ================= ĐIỆN THOẠI ================= */
 function phone() {
-  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài (bản 3)';
+  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài (bản 6)';
   let bi = +Q.get('b') || 0; if (!BROKERS[bi]) bi = 0;
   let cl = null, pc = null, sid = '', dc = null, last = 0, sending = false, waiting = null;
   const pages = [];
@@ -407,7 +415,8 @@ function phone() {
     const my = pc = new RTCPeerConnection({ iceServers: ICE }), id = sid = rid(8), ch = dc = my.createDataChannel('bai');
     ch.onopen = () => { refresh(); pump(); };
     ch.onclose = () => { if (dc === ch && waiting) waiting(false); refresh(); };
-    ch.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'ack' && waiting) waiting(m.id, m.saved); } catch (_) {} };
+    ch.binaryType = 'arraybuffer';
+    ch.onmessage = e => { if (typeof e.data !== 'string') return onBin(e.data); try { const m = JSON.parse(e.data); if (m.t === 'x') return onX(m); if (m.t === 'ack' && waiting) waiting(m.id, m.saved); } catch (_) {} };
     my.onconnectionstatechange = () => { if (my === pc && my.connectionState === 'failed' && waiting) waiting(false); refresh(); };
     try {
       await my.setLocalDescription(await my.createOffer()); await waitIce(my, 2500);
@@ -615,9 +624,48 @@ function phone() {
   $('#camEnd').onclick = () => { if (!shooting && !opening) closeCam(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && cs && !shooting) closeCam(); });
 
+  /* xem điểm và bài đã phê (máy tính gửi sang, không lưu trên điện thoại) */
+  let ask = null, bin = null, xurls = [], xRows = [], xCls = '', xTok = 0, askQ = Promise.resolve();
+  function onBin(b) { if (!bin) return; bin.p.push(b); bin.n += b.byteLength; if (bin.n >= bin.size) { const k = bin; bin = null; if (ask && ask.id === k.id) ask.ok(new Blob(k.p)); } }
+  function onX(m) { if (!ask || m.id !== ask.id) return; if (m.err) ask.no(new Error(m.err)); else bin = { id: m.id, size: m.size, p: [], n: 0 }; }
+  function req(o) {   // từng yêu cầu một, không chồng nhau
+    const run = () => new Promise((ok, no) => {
+      if (!linked()) return no(new Error('Chưa nối máy tính. Mở trang trên máy tính rồi thử lại.'));
+      const id = rid(8), to = setTimeout(() => no(new Error('Máy tính chưa trả lời. Thử lại.')), 25000), end = f => v => { clearTimeout(to); ask = null; bin = null; f(v); };
+      ask = { id, ok: end(ok), no: end(no) }; dc.send(JSON.stringify(Object.assign({ t: 'xem', id }, o)));
+      setTimeout(() => { if (ask && ask.id === id && !linked()) ask.no(new Error('Mất kết nối với máy tính.')); }, 8000);
+    });
+    const r = askQ.then(run, run); askQ = r.catch(() => {}); return r;
+  }
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, vnum = v => (Math.round(v * 100) / 100).toString().replace('.', ',');
+  const xShow = v => { for (const k of ['shoot', 'edit', 'xem']) $('#' + k).hidden = k !== v; scrollTo(0, 0); };
+  function xFree() { xurls.forEach(u => URL.revokeObjectURL(u)); xurls = []; }
+  async function xList(c) {
+    const k = ++xTok; xFree(); $('#xOne').hidden = true; $('#xList').hidden = false; $('#xMsg').textContent = 'Đang lấy điểm…';
+    try {
+      const j = JSON.parse(await (await req({ q: 'ds', cls: c || xCls })).text()); if (k !== xTok) return;
+      xCls = j.cls; xRows = j.rows; $('#xCls').textContent = ''; j.classes.forEach(n => { const o = el('option', '', n); o.selected = n === j.cls; $('#xCls').append(o); });
+      $('#xMsg').textContent = j.rows.length ? j.rows.length + ' bài đã chấm, ' + j.rows.filter(r => r.tt === 'duyet').length + ' bài đã duyệt.' : 'Lớp này chưa có bài nào được chấm.';
+      $('#xRows').textContent = ''; j.rows.forEach((r, i) => { const b = el('button', 'xr'); b.append(el('span', '', 'STT ' + r.stt), el('span', 'xt', (r.de ? 'Đề ' + r.de + ', ' : '') + (r.tt === 'duyet' ? 'đã duyệt ✓' : 'chờ duyệt')), el('b', '', vnum(r.tong))); b.onclick = () => xOpen(i); $('#xRows').append(b); });
+    } catch (e) { if (k === xTok) { $('#xMsg').textContent = e.message; $('#xRows').textContent = ''; } }
+  }
+  async function xOpen(i) {
+    const r = xRows[i], k = ++xTok; if (!r) return; xFree(); $('#xList').hidden = true; $('#xOne').hidden = false; scrollTo(0, 0);
+    $('#xT').textContent = 'STT ' + r.stt + ' – ' + vnum(r.tong) + ' điểm' + (r.tt === 'duyet' ? ' ✓' : ' (chờ duyệt)');
+    $('#xY').textContent = r.y.map(a => a[0] + ': ' + vnum(a[1])).join('   '); $('#xNx').textContent = ''; String(r.nx).split(/((?<!\p{L})x(?!\p{L}))/u).forEach(s => { const e = el(s === 'x' ? 'i' : 'span', '', s); if (s === 'x') e.style.fontFamily = 'Times New Roman, serif'; $('#xNx').append(e); }); $('#xP').textContent = '';
+    $('#xPrev').disabled = i === 0; $('#xNext').disabled = i === xRows.length - 1; $('#xPrev').onclick = () => xOpen(i - 1); $('#xNext').onclick = () => xOpen(i + 1);
+    for (const f of r.trang) {
+      const d = el('p', 'note', 'Đang tải trang…'); $('#xP').append(d);
+      try { const b = await req({ q: 'trang', cls: xCls, ma: r.ma, bai: r.id, f }); if (k !== xTok) return; const u = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); xurls.push(u); const im = el('img'); im.src = u; im.alt = 'Trang bài đã phê'; im.onclick = () => { $('#zoom img').src = u; $('#zoom').hidden = false; }; d.replaceWith(im); }
+      catch (e) { if (k !== xTok) return; d.textContent = e.message; }
+    }
+  }
+  $('#bXem').onclick = () => { xShow('xem'); xList(); }; $('#xBack').onclick = () => { xTok++; xFree(); xShow('shoot'); }; $('#xBack2').onclick = () => { xTok++; xFree(); $('#xOne').hidden = true; $('#xList').hidden = false; };
+  $('#xLoad').onclick = () => xList(); $('#xCls').onchange = () => xList($('#xCls').value); $('#zoom').onclick = () => { $('#zoom').hidden = true; };
+
   /* trong ứng dụng Android: bộ quét của Google đã cắt và làm rõ sẵn từng trang */
   if (window.QB && window.QB.scan) {
-    $('#ttl').textContent = 'Quét bài'; $('#bCam').textContent = '📷 Quét bài'; $('#bOne').hidden = $('#bLib').hidden = true; $('#bPair').hidden = false;
+    $('#ttl').textContent = 'Quét bài 2'; $('#bCam').textContent = '📷 Quét bài'; $('#bOne').hidden = $('#bLib').hidden = true; $('#bPair').hidden = false;
     $('#dNote').textContent = 'Bấm vào trang để xem to.'; $('#zoom').onclick = () => { $('#zoom').hidden = true; };
     $('#bCam').onclick = () => { if (ready() && !sendingAll) QB.scan(); };
     $('#bPair').onclick = () => { if (pages.some(x => !x.done)) alert('Còn trang đang gửi. Thầy chờ gửi xong rồi nối lại.'); else QB.pair(); };
@@ -753,14 +801,27 @@ function host() {
   $('#zoom').onclick = () => { $('#zoom').hidden = true; };
   addEventListener('beforeunload', e => { if (got.some(g => !g.saved)) e.preventDefault(); });
 
+  /* điện thoại xin xem điểm: chỉ trả lời khi thầy đã bật trong tab Chấm bài */
+  let sq = Promise.resolve();
+  function serve(ch, m) {
+    sq = sq.then(async () => {
+      const id = String(m.id).slice(0, 16), no = s => { if (ch.readyState === 'open') ch.send(JSON.stringify({ t: 'x', id, err: s })); };
+      try {
+        if (!window.quetbai.cham || !window.quetbai.cham.phoneOk()) return no('Máy tính chưa cho xem. Trên máy tính: mở tab Chấm bài, đánh dấu “Cho điện thoại xem điểm”.');
+        const buf = await (await window.quetbai.cham.view(m)).arrayBuffer();
+        ch.send(JSON.stringify({ t: 'x', id, size: buf.byteLength }));
+        for (let o = 0; o < buf.byteLength && ch.readyState === 'open'; o += 16384) { ch.send(buf.slice(o, o + 16384)); while (ch.bufferedAmount > 1e6 && ch.readyState === 'open') await new Promise(r => setTimeout(r, 20)); }
+      } catch (e) { no('Máy tính chưa lấy được dữ liệu. Thử lại.'); }
+    }).catch(() => {});
+  }
   function bind(ch) {
     ch.binaryType = 'arraybuffer'; let cur = null;
-    const ack = async (id, g) => { const s = await save(g); if (ch.readyState === 'open') ch.send(JSON.stringify({ t: 'ack', id, saved: s })); };
+    const ack = async (id, g) => { const s = await save(g); await sq; if (ch.readyState === 'open') ch.send(JSON.stringify({ t: 'ack', id, saved: s })); };
     ch.onopen = () => { live = true; refresh(); };
     if (ch.readyState === 'open') { live = true; refresh(); }
     ch.onmessage = e => {
       if (typeof e.data === 'string') {
-        let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+        let m; try { m = JSON.parse(e.data); } catch (_) { return; } if (m.t === 'xem') { serve(ch, m); return; }
         cur = m.t === 'page' && m.size > 0 && m.size < 3e7 ? { m, parts: [], n: 0 } : null; return;
       }
       if (!cur) return;
@@ -803,7 +864,7 @@ function host() {
   $('#tQ').onclick = () => tab(false);
   $('#tC').onclick = async () => {
     tab(true);
-    if (!window.quetbai.cham) { try { await loadScript(['cham.js?v=5']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
+    if (!window.quetbai.cham) { try { await loadScript(['cham.js?v=6']); } catch (e) { $('#cham').textContent = 'Không tải được phần chấm bài. Tải lại trang.'; return; } }
     if (!dir) await choose();
     window.quetbai.cham.open();
   };
