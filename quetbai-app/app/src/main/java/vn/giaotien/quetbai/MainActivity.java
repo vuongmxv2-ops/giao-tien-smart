@@ -20,12 +20,11 @@ import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.webkit.WebViewAssetLoader;
 
-import com.google.mlkit.vision.barcode.common.Barcode;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult;
+import com.journeyapps.barcodescanner.ScanContract;
+import com.journeyapps.barcodescanner.ScanOptions;
 
 import org.json.JSONArray;
 
@@ -43,6 +42,7 @@ public class MainActivity extends ComponentActivity {
     private WebView web;
     private File dir;
     private ActivityResultLauncher<IntentSenderRequest> scanner;
+    private ActivityResultLauncher<ScanOptions> qr;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -53,6 +53,8 @@ public class MainActivity extends ComponentActivity {
         scanner = registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), r -> {
             if (r.getResultCode() == Activity.RESULT_OK) receive(GmsDocumentScanningResult.fromActivityResultIntent(r.getData()));
         });
+
+        qr = registerForActivityResult(new ScanContract(), r -> { if (r.getContents() != null) paired(r.getContents()); });
 
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -146,19 +148,31 @@ public class MainActivity extends ComponentActivity {
         /** Quét mã QR trên máy tính để nối. */
         @JavascriptInterface
         public void pair() {
-            runOnUiThread(() -> {
-                GmsBarcodeScannerOptions o = new GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build();
-                GmsBarcodeScanning.getClient(MainActivity.this, o).startScan()
-                        .addOnSuccessListener(c -> {
-                            Uri u = Uri.parse(c.getRawValue() == null ? "" : c.getRawValue());
-                            boolean ok = u.isHierarchical() && u.getPath() != null && u.getPath().contains("/quetbai");
-                            String p = ok ? u.getQueryParameter("p") : null, b = ok ? u.getQueryParameter("b") : null;
-                            if (p == null || !p.matches("[A-Z0-9]{10}")) { toast("Đây không phải mã QR của trang Quét bài."); return; }
-                            prefs().edit().putString("p", p).putString("b", b != null && b.matches("[0-2]") ? b : "0").apply();
-                            load();
-                        })
-                        .addOnFailureListener(e -> toast("Không đọc được mã QR: " + e.getMessage()));
-            });
+            runOnUiThread(() -> qr.launch(new ScanOptions()
+                    .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setPrompt("").setBeepEnabled(false).setOrientationLocked(false)));
         }
+
+        /** Nối bằng mã gõ tay: 10 ký tự phòng + 1 số máy chủ. */
+        @JavascriptInterface
+        public boolean pairCode(String code) {
+            String c = code == null ? "" : code.toUpperCase(Locale.US).replaceAll("[^A-Z0-9]", "");
+            if (!c.matches("[A-Z0-9]{10}[0-2]")) return false;
+            runOnUiThread(() -> connect(c.substring(0, 10), c.substring(10)));
+            return true;
+        }
+    }
+
+    private void connect(String p, String b) {
+        prefs().edit().putString("p", p).putString("b", b).apply();
+        load();
+    }
+
+    private void paired(String text) {
+        Uri u = Uri.parse(text);
+        boolean ok = u.isHierarchical() && u.getPath() != null && u.getPath().contains("/quetbai");
+        String p = ok ? u.getQueryParameter("p") : null, b = ok ? u.getQueryParameter("b") : null;
+        if (p == null || !p.matches("[A-Z0-9]{10}")) { toast("Đây không phải mã QR của trang Quét bài."); return; }
+        connect(p, b != null && b.matches("[0-2]") ? b : "0");
     }
 }
