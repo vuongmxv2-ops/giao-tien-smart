@@ -12,8 +12,17 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }
-      - uses: actions/cache@v4   # giữ khóa ký để lần sau cài đè được
-        with: { path: ~/.android/debug.keystore, key: quetbai-key-1 }
+      - name: Khoa ky co dinh, cat trong ban nhap rieng tu
+        run: |
+          list=$(gh release list --limit 200 --json tagName --jq '.[].tagName')
+          if echo "$list" | grep -qx quetbai-khoa; then
+            gh release download quetbai-khoa --pattern khoa.keystore --dir quetbai-app
+          else
+            keytool -genkeypair -keystore quetbai-app/khoa.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Quet bai" -keyalg RSA -keysize 2048 -validity 10950
+            gh release create quetbai-khoa quetbai-app/khoa.keystore --draft --title "Khoa ky Quet bai" --notes "Dung xoa, dung cong bo."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: gradle -p quetbai-app assembleDebug --no-daemon
       - run: |
           cp quetbai-app/app/build/outputs/apk/debug/app-debug.apk quet-bai.apk
