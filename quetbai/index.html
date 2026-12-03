@@ -79,7 +79,7 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
 </style>
 </head>
 <body>
-<header><h1 id="ttl">Quét bài học sinh <small style="font-weight:400;font-size:13px">bản 6</small></h1><span class="st" id="st">Đang kết nối…</span></header>
+<header><h1 id="ttl">Quét bài học sinh <small style="font-weight:400;font-size:13px">bản 7</small></h1><span class="st" id="st">Đang kết nối…</span></header>
 
 <nav id="tabs" role="tablist" hidden><button role="tab" id="tQ" aria-selected="true">Quét bài</button><button role="tab" id="tC" aria-selected="false">Chấm bài</button></nav>
 <main id="cham" hidden></main>
@@ -91,6 +91,7 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
       <div class="row"><button class="main" id="pick">Chọn thư mục lưu</button></div>
       <p class="note" id="dirTxt">Chưa chọn thư mục.</p>
       <p><b>Bước 2.</b> Lấy điện thoại quét mã QR. Giữ trang này mở trong lúc chụp.</p>
+      <p id="codeP" hidden>Không quét được? Trong ứng dụng bấm <b>Gõ mã nối</b>, gõ mã: <b id="code" style="font:700 20px Consolas,monospace;white-space:nowrap"></b></p>
       <p class="note" id="lnk"></p>
       <p class="note">Nên dùng chung Wi-Fi. Ảnh đi thẳng từ điện thoại sang máy này. Đừng chiếu mã QR cho lớp xem.</p>
     </div>
@@ -107,7 +108,7 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
     </div>
     <div class="card">
       <div class="row"><button class="main" id="bCam" style="font-size:20px;padding:18px">📷 Chụp liên tiếp</button></div>
-      <div class="row" style="margin-top:10px"><button id="bXem">Xem điểm</button><button id="bPair" hidden>Nối máy tính (quét mã QR)</button><button id="bOne">Máy ảnh điện thoại</button><button id="bLib">Lấy ảnh có sẵn</button></div>
+      <div class="row" style="margin-top:10px"><button id="bXem">Xem điểm</button><button id="bPair" hidden>Nối máy tính (quét mã QR)</button><button id="bCode" hidden>Gõ mã nối</button><button id="bOne">Máy ảnh điện thoại</button><button id="bLib">Lấy ảnh có sẵn</button></div>
       <p class="note">Đặt bài trên mặt bàn sẫm màu. Chụp đủ 4 góc giấy.</p>
       <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="fLib" accept="image/*" multiple hidden>
@@ -398,7 +399,7 @@ if (ROOM) phone(); else host();
 
 /* ================= ĐIỆN THOẠI ================= */
 function phone() {
-  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài (bản 6)';
+  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài (bản 7)';
   let bi = +Q.get('b') || 0; if (!BROKERS[bi]) bi = 0;
   let cl = null, pc = null, sid = '', dc = null, last = 0, sending = false, waiting = null;
   const pages = [];
@@ -669,6 +670,10 @@ function phone() {
     $('#dNote').textContent = 'Bấm vào trang để xem to.'; $('#zoom').onclick = () => { $('#zoom').hidden = true; };
     $('#bCam').onclick = () => { if (ready() && !sendingAll) QB.scan(); };
     $('#bPair').onclick = () => { if (pages.some(x => !x.done)) alert('Còn trang đang gửi. Thầy chờ gửi xong rồi nối lại.'); else QB.pair(); };
+    if (QB.pairCode) { $('#bCode').hidden = false; $('#bCode').onclick = () => {
+      if (pages.some(x => !x.done)) return alert('Còn trang đang gửi. Thầy chờ gửi xong rồi nối lại.');
+      const c = prompt('Gõ mã nối gồm 11 ký tự đang hiện trên máy tính:'); if (c && !QB.pairCode(c)) alert('Mã chưa đúng. Thầy xem lại mã trên máy tính.');
+    }; }
     window.quetbaiNative = () => {
       work = work.then(async () => {
         for (const n of JSON.parse(QB.pages())) {
@@ -855,6 +860,7 @@ function host() {
     if (!cl) { setSt(false, 'Không có mạng. Tải lại trang.'); return; }
     cl.on('connect', () => pub({ t: 'hello' }));
     const link = (location.protocol === 'https:' ? location.href.split(/[?#]/)[0] : WEB_URL) + '?p=' + room + '&b=' + bi;
+    $('#code').textContent = room.slice(0, 5) + ' ' + room.slice(5) + ' ' + bi; $('#codeP').hidden = false;
     $('#lnk').textContent = 'Hoặc gõ địa chỉ: ' + link;
     try { await loadScript(LIB_QR); const q = window.qrcode(0, 'L'); q.addData(link); q.make(); $('#qr').innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch (e) { $('#qr').textContent = 'Không tạo được mã QR.'; }
     pub({ t: 'hello' }); refresh();
