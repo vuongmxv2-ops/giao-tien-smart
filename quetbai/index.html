@@ -681,7 +681,7 @@ function phone() {
 
   /* trong ứng dụng Android: bộ quét của Google đã cắt và làm rõ sẵn từng trang */
   if (window.QB && window.QB.scan) {
-    $('#ttl').textContent = 'Quét bài 2'; $('#bCam').textContent = '📷 Quét bài'; $('#bOne').hidden = $('#bLib').hidden = true; $('#bPair').hidden = false;
+    $('#ttl').textContent = 'Quét bài'; $('#bCam').textContent = '📷 Quét bài'; $('#bOne').hidden = $('#bLib').hidden = true; $('#bPair').hidden = false;
     $('#dNote').textContent = 'Bấm vào trang để xem to.'; $('#zoom').onclick = () => { $('#zoom').hidden = true; };
     $('#bCam').onclick = () => { if (ready() && !sendingAll) QB.scan(); };
     $('#bPair').onclick = () => { if (pages.some(x => !x.done)) alert('Còn trang đang gửi. Thầy chờ gửi xong rồi nối lại.'); else QB.pair(); };
