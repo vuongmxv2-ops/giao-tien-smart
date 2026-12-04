@@ -8,13 +8,15 @@ const SENT = ['CHO_DUYET', 'YEU_CAU_BO_SUNG', 'DA_DUYET', 'BAC_BO', 'DA_GOP']; /
 export async function render(el, app) {
   const b = app.boot;
   const fWeek = h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w), selected: b.current_week?.week_id, empty: 'Cả năm học' }));
+  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường' }));
   const fShow = h('select', {}, options([{ value: '', label: 'Tất cả Sao đỏ' }, { value: 'on', label: 'Đã làm việc' }, { value: 'off', label: 'Chưa làm việc' }]));
   const fName = h('input', { type: 'search', placeholder: 'Tên hoặc lớp, ví dụ: 6A1' });
   const body = h('div');
-  el.append(h('div', { class: 'filters' }, field('Tuần', fWeek), field('Xem', fShow), field('Tìm', fName)), body);
+  el.append(h('div', { class: 'filters' }, field('Tuần', fWeek), field('Khu', fCampus), field('Xem', fShow), field('Tìm', fName)), body);
   let rows = [], seq = 0, users = null;
 
   fWeek.addEventListener('change', load);
+  fCampus.addEventListener('change', draw);
   fShow.addEventListener('change', draw);
   fName.addEventListener('input', draw);
 
@@ -40,7 +42,7 @@ export async function render(el, app) {
       if (my !== seq) return; // đã chọn tuần khác trong lúc chờ
       users = us;
       const acc = new Map(us.filter(u => u.role === 'RED_STAR').map(u => [u.user_id,
-        { user: u, name: u.full_name, incs: [], duties: [], sent: 0, ok: 0, bad: 0, wait: 0, assigned: 0, done: 0, last: '' }]));
+        { user: u, name: u.full_name, campuses: campusesOf(u), incs: [], duties: [], sent: 0, ok: 0, bad: 0, wait: 0, assigned: 0, done: 0, last: '' }]));
       incs.forEach(i => {
         const r = acc.get(i.submitted_by);
         if (!r || !SENT.includes(i.status)) return;
@@ -63,21 +65,31 @@ export async function render(el, app) {
   const worked = r => r.sent > 0 || r.done > 0;
   const plain = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
+  /** Khu của Sao đỏ: theo lớp ghi sau tên "Họ tên (6A1)"; không có thì theo cơ sở / lớp được phân công. */
+  function campusesOf(u) {
+    const m = /\(([^()]+)\)\s*$/.exec(u.full_name || '');
+    const own = m && b.classes.find(c => c.name.toLowerCase() === m[1].trim().toLowerCase());
+    if (own) return [own.campus_id];
+    return (u.scopes || []).map(s => s.scope_type === 'CAMPUS' ? s.scope_value : s.scope_type === 'CLASS' ? app.classById(s.scope_value)?.campus_id : '').filter(Boolean);
+  }
+  const campusText = r => [...new Set(r.campuses)].map(id => app.campusName(id)).join(', ') || '—';
+  const inCampus = () => rows.filter(r => !fCampus.value || r.campuses.includes(fCampus.value));
+
   function visible() {
     const q = plain(fName.value.trim());
-    return rows.filter(r => (!fShow.value || (fShow.value === 'on') === worked(r)) && (!q || plain(r.name).includes(q)));
+    return inCampus().filter(r => (!fShow.value || (fShow.value === 'on') === worked(r)) && (!q || plain(r.name).includes(q)));
   }
 
   function draw() {
-    const list = visible(), n = rows.filter(worked).length;
-    const sum = k => rows.reduce((s, r) => s + r[k], 0);
+    const list = visible(), all = inCampus(), n = all.filter(worked).length;
+    const sum = k => all.reduce((s, r) => s + r[k], 0);
     const stat = (v, l, c) => h('div', { class: 'stat ' + c }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
     body.replaceChildren(
-      h('div', { class: 'grid k4', style: 'margin-bottom:12px' }, stat(`${n}/${rows.length}`, 'Sao đỏ đã làm việc', 'green'), stat(rows.length - n, 'Chưa làm việc', 'red'),
+      h('div', { class: 'grid k4', style: 'margin-bottom:12px' }, stat(`${n}/${all.length}`, 'Sao đỏ đã làm việc', 'green'), stat(all.length - n, 'Chưa làm việc', 'red'),
         stat(sum('sent'), 'Bản ghi đã gửi', ''), stat(sum('ok'), 'Đã duyệt', 'green')),
       h('div', { class: 'actions', style: 'margin-bottom:10px' }, h('span', { class: 'small muted' }, 'Bấm vào một dòng để xem chi tiết. "Đã làm việc" = có gửi bản ghi hoặc hoàn thành buổi trực.'),
         h('button', { class: 'btn sm', onclick: csv }, '⬇ Tải danh sách (CSV)')),
-      table([{ label: 'Sao đỏ', key: 'name' }, { label: 'Đã gửi', key: 'sent', num: true }, { label: 'Đã duyệt', key: 'ok', num: true }, { label: 'Bác bỏ', key: 'bad', num: true },
+      table([{ label: 'Sao đỏ', key: 'name' }, { label: 'Khu', render: r => campusText(r) }, { label: 'Đã gửi', key: 'sent', num: true }, { label: 'Đã duyệt', key: 'ok', num: true }, { label: 'Bác bỏ', key: 'bad', num: true },
         { label: 'Đang chờ', key: 'wait', num: true }, { label: 'Buổi trực', render: r => r.assigned ? `${r.done}/${r.assigned}` : '—', num: true },
         { label: 'Gửi gần nhất', render: r => fmtDateTime(r.last) || '—' }, { label: 'Đăng nhập gần nhất', render: r => fmtDateTime(r.user.last_login_at) || 'Chưa đăng nhập' },
         { label: '', render: r => worked(r) ? '' : h('span', { class: 'badge red' }, 'Chưa làm việc') }], list, { empty: 'Không có Sao đỏ nào phù hợp.', onRow: detail }));
@@ -99,8 +111,8 @@ export async function render(el, app) {
   function csv() {
     // Ô bắt đầu bằng = + - @ bị Excel hiểu là công thức → thêm dấu nháy
     const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-    const out = [['Sao đỏ', 'Đã gửi', 'Đã duyệt', 'Bác bỏ', 'Đang chờ', 'Trực hoàn thành', 'Trực được phân công', 'Gửi gần nhất', 'Đăng nhập gần nhất']]
-      .concat(visible().map(r => [r.name, r.sent, r.ok, r.bad, r.wait, r.done, r.assigned, fmtDateTime(r.last), fmtDateTime(r.user.last_login_at)]));
+    const out = [['Sao đỏ', 'Khu', 'Đã gửi', 'Đã duyệt', 'Bác bỏ', 'Đang chờ', 'Trực hoàn thành', 'Trực được phân công', 'Gửi gần nhất', 'Đăng nhập gần nhất']]
+      .concat(visible().map(r => [r.name, campusText(r), r.sent, r.ok, r.bad, r.wait, r.done, r.assigned, fmtDateTime(r.last), fmtDateTime(r.user.last_login_at)]));
     download(new Blob([String.fromCharCode(0xFEFF) + out.map(x => x.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }), `HOAT_DONG_SAO_DO_${fWeek.value || 'CA_NAM'}.csv`);
   }
 
