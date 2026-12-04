@@ -79,7 +79,7 @@ svg.pg .l { stroke:#e01010; fill:none; stroke-width:4; stroke-linecap:round; str
 </style>
 </head>
 <body>
-<header><h1 id="ttl">Quét bài học sinh <small style="font-weight:400;font-size:13px">bản 7</small></h1><span class="st" id="st">Đang kết nối…</span></header>
+<header><h1 id="ttl">Quét bài học sinh <small style="font-weight:400;font-size:13px">bản 8</small></h1><span class="st" id="st">Đang kết nối…</span></header>
 
 <nav id="tabs" role="tablist" hidden><button role="tab" id="tQ" aria-selected="true">Quét bài</button><button role="tab" id="tC" aria-selected="false">Chấm bài</button></nav>
 <main id="cham" hidden></main>
@@ -399,7 +399,7 @@ if (ROOM) phone(); else host();
 
 /* ================= ĐIỆN THOẠI ================= */
 function phone() {
-  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài (bản 7)';
+  $('#phone').hidden = false; $('#ttl').textContent = 'Chụp bài (bản 8)';
   let bi = +Q.get('b') || 0; if (!BROKERS[bi]) bi = 0;
   let cl = null, pc = null, sid = '', dc = null, last = 0, sending = false, waiting = null;
   const pages = [];
@@ -439,6 +439,10 @@ function phone() {
         let to;
         const ack = new Promise(res => { waiting = (id, saved) => { if (id === false) res(null); else if (id === p.id) res({ saved }); }; to = setTimeout(() => res(null), 60000); });
         try {
+          if (!p.blob && p.box) {
+            try { p.blob = new Blob([await (await fetch('/out/' + p.id + '.jpg')).arrayBuffer()], { type: 'image/jpeg' }); }
+            catch (e) { clearTimeout(to); waiting = null; p.done = true; p.txt = 'không đọc được trang này, lấy trong Ảnh của điện thoại (thư mục Quet bai)'; list(); continue; }
+          }
           const buf = await p.blob.arrayBuffer();
           ch.send(JSON.stringify({ t: 'page', id: p.id, cls: p.cls, stu: p.stu, size: buf.byteLength }));
           for (let o = 0; o < buf.byteLength && ch.readyState === 'open'; o += 16384) {
@@ -448,7 +452,7 @@ function phone() {
           if (ch.readyState !== 'open') waiting(false);
         } catch (e) { waiting(false); }
         const a = await ack; clearTimeout(to); waiting = null;
-        if (a) { p.done = true; p.blob = null; p.txt = a.saved ? 'đã lưu vào máy tính ✓' : 'máy tính đã nhận, chưa lưu (chọn thư mục trên máy tính)'; }
+        if (a) { p.done = true; p.blob = null; if (p.box) QB.sent(p.id); p.txt = a.saved ? 'đã lưu vào máy tính ✓' : 'máy tính đã nhận, chưa lưu (chọn thư mục trên máy tính)'; }
         else { p.txt = 'chưa gửi được, sẽ gửi lại'; await new Promise(r => setTimeout(r, 1500)); }
         list();
       }
@@ -456,7 +460,8 @@ function phone() {
   }
   function list() {
     const left = pages.filter(p => !p.done).length;
-    $('#qSum').textContent = pages.length ? 'Đã gửi ' + (pages.length - left) + '/' + pages.length + ' trang' + (left ? '. Đừng đóng trang này.' : '') : 'Chưa gửi trang nào.';
+    const kept = pages.every(p => p.done || p.box);
+    $('#qSum').textContent = pages.length ? 'Đã gửi ' + (pages.length - left) + '/' + pages.length + ' trang' + (!left ? '' : kept ? '. Các trang còn lại đã lưu trên điện thoại, sẽ tự gửi khi nối được máy tính.' : '. Đừng đóng trang này.') : 'Chưa gửi trang nào.';
     $('#queue').textContent = '';
     pages.slice(-12).reverse().forEach(p => { const d = document.createElement('div'); d.textContent = p.cls + ' – ' + p.stu + ': ' + p.txt; $('#queue').append(d); });
   }
@@ -519,11 +524,21 @@ function phone() {
     sendingAll = true; showDraft(); await work;
     const bad = draft.find(d => !d.ok);
     if (bad) { sendingAll = false; showDraft(); return open(bad); }
-    const C = cls.value.trim(), S = stu.value.trim(), out = [];
+    const C = cls.value.trim(), S = stu.value.trim(), out = [], box = !!(window.QB && QB.keep);
+    let err = false;
     try {
-      for (const d of draft) { const b = d.raw ? d.blob : await toJpg(enhance(warp(await loadPhoto(d.blob), d.q), d.mode), .9); out.push({ id: rid(10), cls: C, stu: S, blob: b, done: false, txt: 'chờ gửi' }); await new Promise(r => setTimeout(r, 10)); }
-      pages.push(...out); draft.forEach(d => { URL.revokeObjectURL(d.url); if (d.raw) QB.remove(d.raw); }); draft.length = 0; nextStu();
-    } catch (e) { alert('Không xử lý được ảnh. Các trang vẫn còn, thầy bấm gửi lại.'); }
+      for (const d of draft) {
+        const id = rid(10);
+        if (d.raw && box) {   // ứng dụng: giữ trang trong bộ nhớ điện thoại đến khi máy tính nhận, và chép vào Ảnh
+          if (!QB.keep(d.raw, id, C, S, out.length + 1)) throw new Error('keep');
+          d.kept = true; out.push({ id, cls: C, stu: S, blob: null, box: true, done: false, txt: 'đã lưu trên điện thoại, chờ gửi' }); continue;
+        }
+        const b = d.raw ? d.blob : await toJpg(enhance(warp(await loadPhoto(d.blob), d.q), d.mode), .9); out.push({ id, cls: C, stu: S, blob: b, done: false, txt: 'chờ gửi' }); await new Promise(r => setTimeout(r, 10));
+      }
+    } catch (e) { err = true; }
+    pages.push(...out);
+    if (!err) { draft.forEach(d => { URL.revokeObjectURL(d.url); if (d.raw && !d.kept) QB.remove(d.raw); }); draft.length = 0; nextStu(); }
+    else { for (const d of draft.filter(x => x.kept)) { URL.revokeObjectURL(d.url); draft.splice(draft.indexOf(d), 1); } alert('Có trang chưa lưu được. Các trang đó vẫn còn ở trên, thầy bấm gửi lại.'); }
     sendingAll = false; showDraft(); list(); pump();
   };
 
@@ -685,6 +700,10 @@ function phone() {
       });
     };
     window.quetbaiNative();
+    if (QB.outbox) {   // các trang lần trước chưa gửi được
+      try { JSON.parse(QB.outbox()).forEach(o => { if (!pages.some(p => p.id === o.id)) pages.push({ id: o.id, cls: o.cls, stu: o.stu, blob: null, box: true, done: false, txt: 'đã lưu trên điện thoại, chờ gửi' }); }); } catch (e) {}
+      list(); pump();
+    }
   }
 
   /* chỉnh một trang */
