@@ -1,4 +1,4 @@
-import { h, options, field, toast, loading, errorBox, table, fmtDate, download, devNote } from '../ui.js';
+import { h, options, field, toast, loading, errorBox, table, fmtDate, fmtDateTime, signed, modal, lib, download, devNote } from '../ui.js';
 import { chart } from '../charts.js';
 
 /** TAB 9 – THỐNG KÊ – BÁO CÁO AI */
@@ -40,10 +40,13 @@ export async function render(el, app) {
     } catch (e) { errorBox(out, e, comment); }
   }
 
+  let seq = 0;
   async function load() {
+    const my = ++seq;
     loading(body);
     try {
       const d = await app.call('stats.get', { range: fRange.value, week_id: fWeek.value, semester: fSem.value, campus_id: fCampus.value, grade: fGrade.value });
+      if (my !== seq) return; // đã đổi bộ lọc trong lúc chờ
       body.replaceChildren();
       body.append(h('div', { class: 'small muted', style: 'margin-bottom:8px' }, `Từ ${fmtDate(d.range.from)} đến ${fmtDate(d.range.to)} · ${d.total} bản ghi đã duyệt.`));
       if (d.progress) body.append(h('div', { class: 'stat green', style: 'margin-bottom:12px' }, h('div', { class: 'v' }, d.progress.rate + '%'), h('div', { class: 'l' }, `Tỷ lệ lớp tiến bộ tuần ${d.progress.week_no} so với tuần trước (${d.progress.improved}/${d.progress.total} lớp)`)));
@@ -57,7 +60,68 @@ export async function render(el, app) {
       box('Theo cơ sở', c => chart(c, { labels: d.by_campus.map(x => x.label), datasets: [{ label: 'Lượt vi phạm', data: d.by_campus.map(x => x.count) }, { label: 'Điểm trừ', data: d.by_campus.map(x => x.deduct), color: '#f9a825' }] }));
       body.append(h('div', { class: 'card' }, h('h2', {}, 'Bảng số liệu theo lớp'),
         table([{ label: 'Lớp', key: 'label' }, { label: 'Lượt vi phạm', key: 'count', num: true }, { label: 'Điểm trừ', key: 'deduct', num: true }, { label: 'Điểm cộng', key: 'bonus', num: true }], d.by_class)));
+      const st = h('div'); body.append(st);
+      students(st, d.range, my);
     } catch (e) { errorBox(body, e, load); }
+  }
+
+  /** Bảng học sinh vi phạm / được tuyên dương: đếm các bản ghi ĐÃ DUYỆT có ghi tên học sinh, theo đúng bộ lọc đang chọn. */
+  async function students(box, range, my) {
+    loading(box, 'Đang đếm học sinh…');
+    try {
+      const incs = [];
+      for (;;) {
+        const r = await app.call('incident.list', { status: 'DA_DUYET', from: range.from, to: range.to, campus_id: fCampus.value, grade: fGrade.value, limit: 500, offset: incs.length });
+        incs.push(...r.items);
+        if (!r.items.length || incs.length >= r.total) break;
+      }
+      if (my !== seq) return;
+      const group = praise => {
+        const m = new Map();
+        incs.filter(i => i.student_id && (Number(i.approved_points) > 0 || (Number(i.approved_points) === 0 && i.type_kind === 'CONG')) === praise).forEach(i => {
+          const s = m.get(i.student_id) || { name: i.student_name || i.student_id, cls: i.class_name, n: 0, pts: 0, types: {}, last: '', items: [] };
+          s.n++; s.pts += Number(i.approved_points) || 0; s.types[i.type_name] = (s.types[i.type_name] || 0) + 1; s.items.push(i);
+          if (String(i.occurred_at) > s.last) { s.last = String(i.occurred_at); s.cls = i.class_name; } // lớp mới nhất
+          m.set(i.student_id, s);
+        });
+        return [...m.values()].map(s => ({ ...s, pts: Math.round(s.pts * 100) / 100, what: Object.entries(s.types).sort((a, b) => b[1] - a[1]).map(([t, c]) => c > 1 ? `${t} (${c} lần)` : t).join('; ') }))
+          .sort((a, b) => b.n - a.n || (praise ? b.pts - a.pts : a.pts - b.pts) || a.cls.localeCompare(b.cls, 'vi', { numeric: true }) || a.name.localeCompare(b.name, 'vi'));
+      };
+      const bad = group(false), good = group(true);
+      const noName = incs.filter(i => !i.student_id).length;
+      const scope = `Từ ${fmtDate(range.from)} đến ${fmtDate(range.to)}` + (fCampus.value ? ' · ' + app.campusName(fCampus.value) : ' · Toàn trường') + (fGrade.value ? ' · Khối ' + fGrade.value : '');
+      const cols = [{ label: 'STT', render: (r, k) => k + 1, num: true }, { label: 'Họ và tên', key: 'name' }, { label: 'Lớp', key: 'cls' }, { label: 'Số lần', key: 'n', num: true },
+        { label: 'Tổng điểm', render: r => signed(r.pts), num: true }, { label: 'Nội dung', key: 'what' }, { label: 'Lần gần nhất', render: r => fmtDate(r.last) }];
+      const card = (title, rows, empty) => h('div', { class: 'card' }, h('h2', {}, `${title} (${rows.length})`), table(cols, rows, { empty, onRow: detail }));
+      box.replaceChildren(
+        h('div', { class: 'actions', style: 'margin:4px 0 8px' }, h('span', { class: 'small muted' }, scope + '. Chỉ tính bản ghi đã duyệt có ghi tên học sinh' + (noName ? ` (${noName} bản ghi tập thể / không ghi tên không tính)` : '') + '. Bấm vào một dòng để xem chi tiết.'),
+          h('button', { class: 'btn sm green', onclick: () => excel(bad, good, scope) }, '⬇ Xuất Excel')),
+        card('⚠️ Học sinh vi phạm', bad, 'Không có học sinh vi phạm trong khoảng này.'),
+        card('🌟 Học sinh được tuyên dương', good, 'Không có học sinh được tuyên dương trong khoảng này.'));
+    } catch (e) { if (my === seq) errorBox(box, e, () => students(box, range, my)); }
+  }
+
+  function detail(s) {
+    modal({ title: `${s.name} – ${s.cls}`, wide: true, body: table([{ label: 'Ngày giờ', render: i => fmtDateTime(i.occurred_at) }, { label: 'Lớp', key: 'class_name' }, { label: 'Nội dung', key: 'type_name' },
+      { label: 'Điểm', render: i => signed(Number(i.approved_points) || 0), num: true }, { label: 'Người ghi nhận', key: 'submitted_by_name' }, { label: 'Ghi chú', render: i => i.note || '' }],
+      [...s.items].sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)))), actions: [{ label: 'Đóng' }] });
+  }
+
+  async function excel(bad, good, scope) {
+    try {
+      const X = await lib('XLSX');
+      const sheet = (title, rows) => {
+        const ws = X.utils.aoa_to_sheet([[title], [scope], [], ['STT', 'Họ và tên', 'Lớp', 'Số lần', 'Tổng điểm', 'Nội dung', 'Lần gần nhất'],
+          ...rows.map((r, k) => [k + 1, r.name, r.cls, r.n, r.pts, r.what, fmtDate(r.last)])]);
+        ws['!cols'] = [{ wch: 5 }, { wch: 28 }, { wch: 7 }, { wch: 8 }, { wch: 10 }, { wch: 60 }, { wch: 13 }];
+        ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } }];
+        return ws;
+      };
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, sheet('DANH SÁCH HỌC SINH VI PHẠM', bad), 'HS vi pham');
+      X.utils.book_append_sheet(wb, sheet('DANH SÁCH HỌC SINH ĐƯỢC TUYÊN DƯƠNG', good), 'HS tuyen duong');
+      X.writeFile(wb, `HOC_SINH_VI_PHAM_TUYEN_DUONG_${fRange.value}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (e) { toast(e.message, 'err'); }
   }
 
   await load();
