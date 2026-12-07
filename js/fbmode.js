@@ -11,7 +11,7 @@ import { call } from './api.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
 /** Bản giao diện chế độ Firestore – đổi mỗi lần sửa fbmode/engine: danh sách thao tác đã tự tắt gắn với từng bản (lên bản mới = thử lại từ đầu). */
-const BUILD = '1.6.4';
+const BUILD = '1.7.0';
 const KEY = 'gts_fb', OFF_KEY = 'gts_fb_off_' + BUILD;
 export const SKIP = Symbol('skip');
 
@@ -214,7 +214,8 @@ function badge() {
 
 /** Gọi sau mỗi lần máy chủ cũ trả kết quả. Thao tác ghi → đánh dấu chờ đồng bộ + nhờ chép ngay. */
 export function noteRemote(action) {
-  if (!st.enabled || READS.has(action) || action.startsWith('auth.')) return;
+  // journey.*: bảng hành trình không chép sang Firestore → không cần chờ đồng bộ
+  if (!st.enabled || READS.has(action) || action.startsWith('auth.') || action.startsWith('journey.')) return;
   st.pendingWriteAt = Date.now();
   if (st.user) st.user.getIdToken().then(t => link('sync.kick', { idToken: t })).catch(() => {});
 }
