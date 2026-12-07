@@ -19,7 +19,8 @@ export const TABS = [
   { id: 'thong-bao', n: 10, title: 'Thông báo – Phản hồi', ic: '🔔', mod: 'notices', perms: ['notify.view'] },
   { id: 'xuat', n: 11, title: 'Xuất báo cáo Excel', ic: '📤', mod: 'export', perms: ['export.create'] },
   { id: 'quan-tri', n: 12, title: 'Quản trị – Cài đặt', ic: '⚙️', mod: 'admin', perms: ['admin.config', 'admin.users'] },
-  { id: 'sao-do', n: 13, title: 'Hoạt động Sao đỏ', ic: '🚩', mod: 'redstar', perms: ['admin.users'] }
+  { id: 'sao-do', n: 13, title: 'Hoạt động Sao đỏ', ic: '🚩', mod: 'redstar', perms: ['admin.users'] },
+  { id: 'hanh-trinh', n: 14, title: 'Hành trình sửa lỗi', short: 'Hành trình', ic: '🧭', mod: 'journey', perms: ['incident.review', 'incident.view', 'incident.view.class'] }
 ];
 
 export const app = {
