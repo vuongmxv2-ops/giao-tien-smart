@@ -9,7 +9,7 @@ const taskName = v => (TASKS.find(t => t.value === v) || {}).label || v;
 export async function render(el, app) {
   const b = app.boot, manage = app.can('duty.manage');
   const sessions = b.settings.duty_sessions || [];
-  const fMode = h('select', {}, options([{ value: 'week', label: 'Bảng trực tuần' }, { value: 'month', label: 'Bảng trực tháng' }, { value: 'stats', label: 'Thống kê số buổi trực' }]));
+  const fMode = h('select', {}, options([{ value: 'week', label: 'Bảng trực tuần' }, { value: 'month', label: 'Bảng trực tháng' }, ...(app.can(['duty.view', 'duty.manage']) ? [{ value: 'stats', label: 'Thống kê số buổi trực' }] : [])]));
   const fRef = h('input', { type: 'date', value: todayKey() });
   const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Tất cả cơ sở' }));
   el.append(h('div', { class: 'filters' }, field('Chế độ xem', fMode), field('Ngày tham chiếu', fRef), field('Cơ sở', fCampus)));
