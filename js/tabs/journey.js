@@ -2,7 +2,7 @@ import { h, esc, options, field, loading, errorBox, table, fmtDate, fmtDateTime,
 
 const ST = { DANG_LAM: ['Đang làm', 'blue'], KEO_DAI: ['Kéo dài (tái phạm)', 'yellow'], HOAN_THANH: ['Hoàn thành', 'green'], DA_HUY: ['Đã hủy', ''] };
 const stBadge = s => h('span', { class: 'badge ' + (ST[s] || ['', ''])[1] }, (ST[s] || [s])[0]);
-const TRACKS = [{ id: 'MU_DONG_PHUC', name: 'Mũ và đồng phục' }, { id: 'DANH_NHAU', name: 'Đánh nhau, bắt nạt' }];
+const TRACKS = [{ id: 'MU_DONG_PHUC', name: 'Mũ và đồng phục' }, { id: 'DANH_NHAU', name: 'Đánh nhau, bắt nạt' }, { id: 'HUT_THUOC', name: 'Hút thuốc lá' }];
 const codeText = c => String(c || '').replace(/^(.{4})(.{4})$/, '$1-$2');
 
 /** Địa chỉ trang học sinh: cùng thư mục với ứng dụng, /hanhtrinh/?m=MÃ */
