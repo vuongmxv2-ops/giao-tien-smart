@@ -2,6 +2,7 @@ import { h, esc, options, field, loading, errorBox, table, fmtDate, fmtDateTime,
 
 const ST = { DANG_LAM: ['Đang làm', 'blue'], KEO_DAI: ['Kéo dài (tái phạm)', 'yellow'], HOAN_THANH: ['Hoàn thành', 'green'], DA_HUY: ['Đã hủy', ''] };
 const stBadge = s => h('span', { class: 'badge ' + (ST[s] || ['', ''])[1] }, (ST[s] || [s])[0]);
+const TRACKS = [{ id: 'MU_DONG_PHUC', name: 'Mũ và đồng phục' }, { id: 'DANH_NHAU', name: 'Đánh nhau, bắt nạt' }];
 const codeText = c => String(c || '').replace(/^(.{4})(.{4})$/, '$1-$2');
 
 /** Địa chỉ trang học sinh: cùng thư mục với ứng dụng, /hanhtrinh/?m=MÃ */
@@ -28,10 +29,14 @@ export async function render(el, app) {
   const fClass = h('select', {}, options(myClasses, { value: 'class_id', label: 'name', empty: myClasses.length > 1 ? 'Tất cả lớp' : undefined }));
   const fStatus = h('select', {}, options([{ value: 'run', label: 'Đang đi hành trình' }, { value: 'HOAN_THANH', label: 'Đã hoàn thành' }, { value: 'DA_HUY', label: 'Đã hủy' }, { value: '', label: 'Tất cả' }]));
   const fName = h('input', { type: 'search', placeholder: 'Tên học sinh' });
+  // Loại hành trình (theo loại lỗi); danh sách đầy đủ lấy từ máy chủ sau lần tải đầu
+  const fTrack = h('select', {}, options(TRACKS, { value: 'id', label: 'name' }));
+  const trackName = () => (data?.tracks || TRACKS).find(t => t.id === fTrack.value)?.name || '';
   const body = h('div');
-  el.append(h('div', { class: 'filters' }, myClasses.length > 1 ? field('Lớp', fClass) : '', field('Hành trình', fStatus), field('Tìm', fName),
+  el.append(h('div', { class: 'filters' }, field('Loại lỗi', fTrack), myClasses.length > 1 ? field('Lớp', fClass) : '', field('Hành trình', fStatus), field('Tìm', fName),
     h('div', { class: 'f', style: 'align-self:end' }, h('button', { class: 'btn sm', onclick: preview }, '📖 Xem nội dung 10 bài'))), body);
   let data = null, seq = 0;
+  fTrack.addEventListener('change', load);
   fClass.addEventListener('change', load);
   fStatus.addEventListener('change', draw);
   fName.addEventListener('input', draw);
@@ -40,9 +45,16 @@ export async function render(el, app) {
     const my = ++seq;
     loading(body);
     try {
-      const r = await app.call('journey.list', { class_id: fClass.value });
+      const r = await app.call('journey.list', { class_id: fClass.value, track: fTrack.value });
       if (my !== seq) return;
-      data = r; draw();
+      data = r;
+      // Máy chủ có thêm loại hành trình mới → cập nhật ô chọn
+      if (r.tracks && r.tracks.length !== fTrack.options.length) {
+        const cur = fTrack.value;
+        fTrack.replaceChildren(...options(r.tracks, { value: 'id', label: 'name' }));
+        fTrack.value = cur;
+      }
+      draw();
     } catch (e) { if (my === seq) errorBox(body, e, load); }
   }
 
@@ -69,11 +81,11 @@ export async function render(el, app) {
           { label: 'Nhật ký chưa nhận xét', render: j => j.unread ? h('span', { class: 'badge red' }, j.unread) : '—', num: true },
           { label: 'Mã', render: j => h('code', {}, codeText(j.access_code)) }], js, { empty: 'Chưa có học sinh nào trong mục này.', onRow: j => detail(j.journey_id) }),
         h('p', { class: 'small muted', style: 'margin:8px 0 0' }, `Học sinh mở ${studentUrl()} và nhập mã (hoặc quét mã QR trên phiếu). ${data.per_day ? `Mỗi ngày làm tối đa ${data.per_day} bài` : 'Không giới hạn số bài mỗi ngày'}, mỗi bài ${data.total || 10} câu, đạt khi đúng từ ${data.pass || 8}/${data.total || 10} câu và có viết nhật ký` +
-          (data.retry_seconds ? `; chưa đạt thì làm lại sau ${data.retry_text}.` : '.') + ' Có vi phạm trang phục mới trong lúc đi hành trình → tự kéo dài, làm lại hành trình 9–10.')));
+          (data.retry_seconds ? `; chưa đạt thì làm lại sau ${data.retry_text}.` : '.') + ` Có vi phạm ${data.noun || 'trang phục'} mới trong lúc đi hành trình → tự kéo dài, làm lại hành trình 9–10.`)));
   }
 
   function candidateBox(cands) {
-    if (!data.candidates.length) return h('div', { class: 'notice green', style: 'margin-bottom:12px' }, 'Không có học sinh vi phạm trang phục nào đang chờ giao hành trình.');
+    if (!data.candidates.length) return h('div', { class: 'notice green', style: 'margin-bottom:12px' }, `Không có học sinh vi phạm ${data.noun || 'trang phục'} nào đang chờ giao hành trình.`);
     // Chọn sẵn các em vi phạm trong 14 ngày gần đây; vi phạm cũ hơn để thầy cô tự cân nhắc
     const since = addDays(todayKey(), -14);
     const picks = new Set(data.can_manage ? cands.filter(c => c.last >= since).map(c => c.student_id) : []);
@@ -83,11 +95,11 @@ export async function render(el, app) {
     const cols = [];
     if (data.can_manage) cols.push({ label: '', render: c => { const cb = h('input', { type: 'checkbox', checked: picks.has(c.student_id) }); cb.addEventListener('change', () => { cb.checked ? picks.add(c.student_id) : picks.delete(c.student_id); upd(); }); return cb; } });
     cols.push({ label: 'Học sinh', key: 'student_name' }, { label: 'Lớp', key: 'class_name' },
-      { label: 'Vi phạm trang phục (đã duyệt)', render: c => c.incidents.map(i => `${i.type_name} (${fmtDate(i.occurred_date)})`).join('; ') },
+      { label: 'Vi phạm (đã duyệt)', render: c => c.incidents.map(i => `${i.type_name} (${fmtDate(i.occurred_date)})`).join('; ') },
       { label: 'Số lần', render: c => c.incidents.length, num: true });
     return h('div', { class: 'card' },
       h('h3', { style: 'margin-top:0' }, `Chờ giao hành trình (${data.candidates.length})`),
-      h('p', { class: 'small muted' }, 'Học sinh có vi phạm mũ, phù hiệu, đồng phục đã được duyệt nhưng chưa đi hành trình. Đã chọn sẵn các em vi phạm trong 14 ngày gần đây; thầy cô chọn thêm hoặc bỏ chọn tùy từng em.'),
+      h('p', { class: 'small muted' }, `Học sinh có vi phạm ${data.desc || 'mũ, phù hiệu, đồng phục'} đã được duyệt nhưng chưa đi hành trình này. Đã chọn sẵn các em vi phạm trong 14 ngày gần đây; thầy cô chọn thêm hoặc bỏ chọn tùy từng em.`),
       table(cols, cands, { empty: 'Không có học sinh phù hợp.' }),
       data.can_manage ? h('div', { class: 'actions', style: 'margin-top:10px' }, btn) : h('p', { class: 'small muted' }, 'GVCN của lớp sẽ giao hành trình.'));
   }
@@ -95,7 +107,7 @@ export async function render(el, app) {
   async function assign(list) {
     const ids = list.flatMap(c => c.incidents.map(i => i.incident_id));
     try {
-      const r = await app.call('journey.create', { incident_ids: ids });
+      const r = await app.call('journey.create', { incident_ids: ids, track: data.track_id || fTrack.value });
       toast(`Đã giao hành trình cho ${r.created.length} em` + (r.merged ? `, gộp ${r.merged} em vào hành trình đang đi` : '') + '.', 'ok');
       await load();
       if (r.created.length) {
@@ -108,7 +120,8 @@ export async function render(el, app) {
     } catch (e) { toast(e.message, 'err'); }
   }
 
-  async function printSlips(list) {
+  async function printSlips(list, track) {
+    const title = ('Hành trình sửa lỗi – ' + (track || data.track || trackName())).toUpperCase();
     const w = window.open('', '_blank');
     if (!w) { toast('Trình duyệt chặn cửa sổ in. Cho phép cửa sổ bật lên rồi thử lại.', 'warn'); return; }
     w.document.write('<p style="font-family:sans-serif">Đang tạo phiếu…</p>');
@@ -116,7 +129,7 @@ export async function render(el, app) {
       const slips = [];
       for (const j of list) {
         const url = studentUrl(j.access_code);
-        slips.push(`<div class="slip"><img src="${await qrDataUrl(url)}" alt="QR"><div><div class="t">HÀNH TRÌNH SỬA LỖI – MŨ VÀ ĐỒNG PHỤC</div>
+        slips.push(`<div class="slip"><img src="${await qrDataUrl(url)}" alt="QR"><div><div class="t">${esc(title)}</div>
           <div><b>${esc(j.student_name)}</b> – Lớp ${esc(j.class_name)}</div><div class="code">Mã: <b>${codeText(j.access_code)}</b></div>
           <div class="s">Quét mã QR hoặc mở <b>${esc(studentUrl())}</b> rồi nhập mã.<br>Mỗi bài khoảng 15 phút${data.per_day ? `, mỗi ngày học tối đa ${data.per_day} bài` : ''}. Thầy cô tin em!</div></div></div>`);
       }
@@ -164,9 +177,9 @@ export async function render(el, app) {
           h('div', {}, stBadge(d.status), ' ', h('span', { class: 'small muted' }, `Bắt đầu ${fmtDate(d.start_date)}` + (d.extended_at ? ` · kéo dài từ ${fmtDate(d.extended_at)}` : '') + (d.completed_at ? ` · hoàn thành ${fmtDateTime(d.completed_at)}` : ''))),
           h('div', { style: 'font-size:20px;margin:4px 0' }, 'Mã: ', h('b', {}, codeText(d.access_code))),
           h('div', { class: 'small muted', style: 'word-break:break-all' }, url), h('div', { class: 'actions', style: 'margin-top:6px' }, copy,
-            data.can_manage && run ? h('button', { class: 'btn sm', onclick: () => printSlips([{ ...d }]) }, '🖨 In phiếu') : '',
+            data.can_manage && run ? h('button', { class: 'btn sm', onclick: () => printSlips([{ ...d }], d.track) }, '🖨 In phiếu') : '',
             data.can_manage && run ? h('button', { class: 'btn sm red', onclick: () => cancel(d, m) }, 'Hủy hành trình') : ''))),
-        d.status === 'KEO_DAI' ? h('div', { class: 'notice yellow', style: 'margin-top:8px' }, `Em có vi phạm trang phục mới trong lúc đi hành trình nên phải làm lại hành trình 9–10 (từ ${fmtDate(d.extended_at)}).`) : '',
+        d.status === 'KEO_DAI' ? h('div', { class: 'notice yellow', style: 'margin-top:8px' }, `Em có vi phạm ${d.noun || 'trang phục'} mới trong lúc đi hành trình nên phải làm lại hành trình 9–10 (từ ${fmtDate(d.extended_at)}).`) : '',
         h('div', { class: 'small', style: 'margin-top:8px' }, 'Vi phạm gắn với hành trình: ', d.incidents.map(i => `${i.type_name} (${fmtDate(i.occurred_date)})`).join('; ') || '—'),
         lessonsRow,
         h('h3', {}, `Bài làm và nhật ký (${d.logs.length})`), d.logs.length ? h('div', {}, logs) : h('div', { class: 'empty' }, 'Em chưa làm bài nào.'));
@@ -181,9 +194,9 @@ export async function render(el, app) {
 
   async function preview() {
     const box = h('div'); loading(box);
-    modal({ title: 'Nội dung 10 bài – Mũ và đồng phục', wide: true, body: box, actions: [{ label: 'Đóng' }] });
+    modal({ title: 'Nội dung 10 bài – ' + trackName(), wide: true, body: box, actions: [{ label: 'Đóng' }] });
     try {
-      const r = await app.call('journey.lessons', {});
+      const r = await app.call('journey.lessons', { track: fTrack.value });
       box.replaceChildren(...r.lessons.map((l, i) => h('details', { style: 'margin-bottom:8px' },
         h('summary', {}, h('b', {}, `Hành trình ${i + 1}. ${l.title}`), h('span', { class: 'small muted' }, ` · ${r.stages[i]}`)),
         h('p', {}, l.reading),
