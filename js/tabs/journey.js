@@ -68,8 +68,8 @@ export async function render(el, app) {
           { label: 'Làm bài gần nhất', render: j => fmtDateTime(j.last_lesson_at) || 'Chưa làm' },
           { label: 'Nhật ký chưa nhận xét', render: j => j.unread ? h('span', { class: 'badge red' }, j.unread) : '—', num: true },
           { label: 'Mã', render: j => h('code', {}, codeText(j.access_code)) }], js, { empty: 'Chưa có học sinh nào trong mục này.', onRow: j => detail(j.journey_id) }),
-        h('p', { class: 'small muted', style: 'margin:8px 0 0' }, `Học sinh mở ${studentUrl()} và nhập mã (hoặc quét mã QR trên phiếu). Mỗi ngày làm 1 bài, đạt khi đúng từ 4/5 câu và có viết nhật ký` +
-          (data.retry_minutes ? `; sai thì làm lại sau ${data.retry_minutes} phút.` : '.') + ' Có vi phạm trang phục mới trong lúc đi hành trình → tự kéo dài, làm lại bài 9–10.')));
+        h('p', { class: 'small muted', style: 'margin:8px 0 0' }, `Học sinh mở ${studentUrl()} và nhập mã (hoặc quét mã QR trên phiếu). ${data.per_day ? `Mỗi ngày làm tối đa ${data.per_day} bài` : 'Không giới hạn số bài mỗi ngày'}, mỗi bài ${data.total || 10} câu, đạt khi đúng từ ${data.pass || 8}/${data.total || 10} câu và có viết nhật ký` +
+          (data.retry_seconds ? `; chưa đạt thì làm lại sau ${data.retry_text}.` : '.') + ' Có vi phạm trang phục mới trong lúc đi hành trình → tự kéo dài, làm lại bài 9–10.')));
   }
 
   function candidateBox(cands) {
@@ -118,7 +118,7 @@ export async function render(el, app) {
         const url = studentUrl(j.access_code);
         slips.push(`<div class="slip"><img src="${await qrDataUrl(url)}" alt="QR"><div><div class="t">HÀNH TRÌNH SỬA LỖI – MŨ VÀ ĐỒNG PHỤC</div>
           <div><b>${esc(j.student_name)}</b> – Lớp ${esc(j.class_name)}</div><div class="code">Mã: <b>${codeText(j.access_code)}</b></div>
-          <div class="s">Quét mã QR hoặc mở <b>${esc(studentUrl())}</b> rồi nhập mã.<br>Mỗi ngày học 1 bài (khoảng 10 phút) trong 2 tuần. Thầy cô tin em!</div></div></div>`);
+          <div class="s">Quét mã QR hoặc mở <b>${esc(studentUrl())}</b> rồi nhập mã.<br>Mỗi bài khoảng 15 phút${data.per_day ? `, mỗi ngày học tối đa ${data.per_day} bài` : ''}. Thầy cô tin em!</div></div></div>`);
       }
       w.document.open();
       w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Phiếu hành trình</title><style>
@@ -144,7 +144,7 @@ export async function render(el, app) {
       const lessonsRow = h('div', { style: 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0' }, d.lessons.map(l =>
         h('div', { class: 'stat ' + (l.passed ? 'green' : l.no === d.next ? 'blue' : ''), style: 'padding:8px' },
           h('div', { class: 'small' }, `Bài ${l.no} · ${l.stage}`), h('div', { style: 'font-weight:600;font-size:13px' }, l.title),
-          h('div', { class: 'small muted' }, l.passed ? `Đạt ${l.score}/5` : l.no === d.next && d.open_at ? `Mở lúc ${fmtDateTime(d.open_at)}` + (l.attempts ? ` · đã làm ${l.attempts} lần` : '')
+          h('div', { class: 'small muted' }, l.passed ? `Đạt ${l.score}/${l.total || 10}` : l.no === d.next && d.open_at ? `Mở lúc ${fmtDateTime(d.open_at)}` + (l.attempts ? ` · đã làm ${l.attempts} lần` : '')
             : l.attempts ? `Đã làm ${l.attempts} lần` : l.no === d.next ? 'Đang mở' : 'Chưa mở'))));
       const logs = d.logs.map(l => {
         const ta = h('textarea', { rows: 2, placeholder: 'Lời nhận xét, động viên của thầy cô (học sinh sẽ thấy)…' }, l.teacher_comment || '');
@@ -155,7 +155,7 @@ export async function render(el, app) {
         } }, 'Lưu nhận xét');
         return h('div', { class: 'card', style: 'padding:10px;margin-bottom:8px' },
           h('div', { class: 'small' }, h('b', {}, `Bài ${l.lesson_no}. ${l.title}`), ` · lần ${l.attempt} · ${fmtDateTime(l.created_at)} · `,
-            h('span', { class: 'badge ' + (l.passed ? 'green' : 'red') }, `${l.score}/5 ${l.passed ? 'Đạt' : 'Chưa đạt'}`)),
+            h('span', { class: 'badge ' + (l.passed ? 'green' : 'red') }, `${l.score}/${l.total || 10} ${l.passed ? 'Đạt' : 'Chưa đạt'}`)),
           h('div', { style: 'margin:6px 0;white-space:pre-wrap' }, '📝 ', l.journal || '(không có nhật ký)'),
           l.passed && data.can_manage ? h('div', {}, ta, h('div', { class: 'actions', style: 'margin-top:4px' }, save)) : (l.teacher_comment ? h('div', { class: 'small' }, '💬 ', l.teacher_comment) : ''));
       });
