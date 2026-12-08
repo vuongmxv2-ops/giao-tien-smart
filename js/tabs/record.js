@@ -2,6 +2,29 @@ import { h, options, field, toast, loading, errorBox, badge, fmtDateTime, nowLoc
 import { processImage } from '../image.js';
 import * as outbox from '../queue.js';
 
+/** Thẻ "Sao của em": Sao đỏ / BCH tự xem sao đã được thầy duyệt, điểm học kỳ và còn thiếu gì để lên sao. Lỗi thì ẩn, không ảnh hưởng ghi nhận. */
+function myStarCard(app) {
+  const box = h('div');
+  const st = n => '⭐'.repeat(Math.max(1, n || 1));
+  app.call('star.me').then(d => {
+    const r = d.me, p = d.rules.pts, star = r.approved ? r.approved.star : 1;
+    const parts = [`trực ${r.done} buổi: +${r.done * p.duty}`];
+    if (r.miss) parts.push(`bỏ trực ${r.miss} buổi: ${r.miss * p.miss}`);
+    parts.push(`bản ghi được duyệt ${r.ok}: +${r.okPts}` + (r.ok * p.ok > r.okPts ? ` (tối đa +${p.okCapWeek} mỗi tuần)` : ''));
+    if (r.bad) parts.push(`bị bác bỏ ${r.bad}: ${r.bad * p.bad}`);
+    if (r.bonus) parts.push(`thầy cộng/trừ: ${signed(r.bonus)}`);
+    box.replaceChildren(h('details', { class: 'notice green', style: 'margin-bottom:10px' },
+      h('summary', { style: 'cursor:pointer' }, h('b', {}, `${st(star)} Em đang là ${star} sao`), ` · ${d.label}: ${r.points} điểm`,
+        r.star > star ? ' · đã đủ điều kiện đề xuất ' + r.star + ' sao, chờ thầy duyệt' : (r.next ? ' · ' + r.next : '')),
+      h('div', { class: 'small', style: 'margin-top:6px' }, 'Cách tính: ' + parts.join('; ') + '.'),
+      r.acc != null ? h('div', { class: 'small' }, `Ghi chính xác: ${r.acc}% · Số tuần làm việc: ${r.weeks_count}`) : '',
+      r.bonuses.length ? h('div', { class: 'small', style: 'margin-top:4px' }, h('b', {}, 'Thầy cộng/trừ: '),
+        r.bonuses.map(x => `${signed(x.points)} (${x.reason})`).join('; ')) : '',
+      h('div', { class: 'small muted', style: 'margin-top:4px' }, 'Trực xong nhớ bấm "Hoàn thành" ở Lịch trực, nếu không buổi đó bị tính là bỏ trực. Ghi đúng, có minh chứng rõ để không bị bác bỏ.')));
+  }).catch(() => box.remove());
+  return box;
+}
+
 /** TAB 2 – GHI NHẬN VI PHẠM – MINH CHỨNG */
 export async function render(el, app, params) {
   const b = app.boot, u = app.user;
@@ -11,6 +34,7 @@ export async function render(el, app, params) {
   const recordable = b.classes.filter(c => u.allScope || u.perms.includes('*') || u.campusIds.includes(c.campus_id) || u.classIds.includes(c.class_id));
   const campuses = b.campuses.filter(cs => recordable.some(c => c.campus_id === cs.campus_id));
   if (!recordable.length) { el.append(h('div', { class: 'notice red' }, 'Tài khoản chưa được phân công cơ sở/lớp để ghi nhận. Liên hệ Tổng phụ trách.')); return; }
+  if (u.role === 'RED_STAR' || u.role === 'YOUTH_COMMAND') el.append(myStarCard(app));
   if (u.role === 'RED_STAR' && !u.allScope && !u.campusIds.length) el.append(h('div', { class: 'notice' }, '📌 Lớp bạn được phân công theo dõi: ', h('b', {}, recordable.map(c => c.name).join(', '))));
 
   const camInput = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
