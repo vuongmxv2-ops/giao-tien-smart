@@ -93,7 +93,7 @@
     var top = [];
     if (d.status === 'HOAN_THANH') top.push(h('div', { class: 'card center' }, h('div', { class: 'big' }, '🏅'), h('h2', {}, 'Em đã hoàn thành hành trình!'),
       h('p', {}, 'Chúc mừng em. Thầy cô tin em và tự hào về em. Hãy giữ thói quen tốt này và giúp các bạn khác nhé.')));
-    else if (d.status === 'KEO_DAI') top.push(h('div', { class: 'notice warn' }, 'Trong lúc đi hành trình, em có thêm một lần vi phạm trang phục. Đừng buồn: em làm lại hành trình 9 và hành trình 10 để hoàn thành nhé.'));
+    else if (d.status === 'KEO_DAI') top.push(h('div', { class: 'notice warn' }, 'Trong lúc đi hành trình, em có thêm một lần vi phạm ' + (d.noun || 'trang phục') + '. Đừng buồn: em làm lại hành trình 9 và hành trình 10 để hoàn thành nhé.'));
     if (d.next && d.status !== 'HOAN_THANH') {
       var L = d.lessons[d.next - 1];
       if (d.open_at) {
