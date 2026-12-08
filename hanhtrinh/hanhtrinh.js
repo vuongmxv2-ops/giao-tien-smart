@@ -24,7 +24,8 @@
     if (Array.isArray(kid)) { kid.forEach(function (x) { add(el, x); }); return; }
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
-  function show() { root.replaceChildren(); for (var i = 0; i < arguments.length; i++) add(root, arguments[i]); window.scrollTo(0, 0); }
+  var tick = null;
+  function show() { if (tick) { clearInterval(tick); tick = null; } root.replaceChildren(); for (var i = 0; i < arguments.length; i++) add(root, arguments[i]); window.scrollTo(0, 0); }
   function fmtDT(iso) { if (!iso) return ''; var s = String(iso); return s.substr(11, 5) + ' ngày ' + s.substr(8, 2) + '/' + s.substr(5, 2); }
   function codeText(c) { return String(c || '').replace(/^(.{4})(.{4})$/, '$1-$2'); }
 
@@ -95,9 +96,15 @@
     else if (d.status === 'KEO_DAI') top.push(h('div', { class: 'notice warn' }, 'Trong lúc đi hành trình, em có thêm một lần vi phạm trang phục. Đừng buồn: em làm lại bài 9 và bài 10 để hoàn thành nhé.'));
     if (d.next && d.status !== 'HOAN_THANH') {
       var L = d.lessons[d.next - 1];
-      if (d.open_at) top.push(h('div', { class: 'notice' }, '⏰ ' + (d.wait_reason || 'Bài tiếp theo chưa mở.') + ' Em quay lại lúc ' + fmtDT(d.open_at) + ' nhé.'));
+      if (d.open_at) {
+        var left = Date.parse(d.open_at) - Date.now(), cd = null;
+        // Chờ ngắn (làm lại sau vài phút) → hiện đồng hồ đếm ngược, hết giờ tự mở lại bài
+        if (left > 0 && left <= 3600000) cd = h('b', {}, '');
+        top.push(h('div', { class: 'notice' }, '⏰ ' + (d.wait_reason || 'Bài tiếp theo chưa mở.') + ' ',
+          cd ? ['Còn ', cd, ' nữa.'] : 'Em quay lại lúc ' + fmtDT(d.open_at) + ' nhé.'));
+      }
       else top.push(h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'Bài hôm nay · ' + L.stage), h('h2', {}, 'Bài ' + L.no + '. ' + L.title),
-        h('p', { class: 'muted small' }, 'Khoảng 10 phút: đọc, trả lời 5 câu, viết nhật ký.'),
+        h('p', { class: 'muted small' }, 'Khoảng 15 phút: đọc, trả lời ' + (L.total || 10) + ' câu, viết nhật ký.'),
         h('button', { class: 'btn primary block', onclick: function () { lesson(L.no); } }, 'Học bài ' + L.no)));
     }
     var list = [], lastStage = '';
@@ -105,13 +112,22 @@
       if (l.stage !== lastStage) { lastStage = l.stage; list.push(h('div', { class: 'stage' }, 'Chặng: ' + l.stage)); }
       var now = l.no === d.next && !d.open_at && d.status !== 'HOAN_THANH';
       var cls = l.passed ? 'done' : now ? 'now' : 'lock';
-      var sub = l.passed ? 'Đạt ' + l.score + '/5' + (l.teacher_comment ? ' · 💬 có lời nhắn của thầy cô' : '') : now ? 'Đang mở – bấm để học' : l.no === d.next ? 'Mở lúc ' + fmtDT(d.open_at) : 'Chưa mở';
+      var sub = l.passed ? 'Đạt ' + l.score + '/' + (l.total || 10) + (l.teacher_comment ? ' · 💬 có lời nhắn của thầy cô' : '') : now ? 'Đang mở – bấm để học' : l.no === d.next ? 'Mở lúc ' + fmtDT(d.open_at) : 'Chưa mở';
       list.push(h('div', { class: 'lesson ' + cls, onclick: l.passed ? function () { review(l); } : now ? function () { lesson(l.no); } : null },
         h('div', { class: 'ic' }, l.passed ? '✅' : now ? '👉' : '🔒'),
         h('div', { class: 'tt' }, h('b', {}, 'Bài ' + l.no + '. ' + l.title), h('span', { class: 'small muted' }, sub))));
     });
     show(head, top, h('div', {}, list),
       h('p', { class: 'small muted center', style: 'margin-top:18px' }, 'Mã của em: ' + codeText(code) + ' · Giữ mã cẩn thận, không đưa cho bạn khác.'));
+    if (cd) {
+      var at = Date.parse(d.open_at);
+      var upd = function () {
+        var s = Math.ceil((at - Date.now()) / 1000);
+        if (s <= 0) { clearInterval(tick); tick = null; openJourney(); return; }
+        cd.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
+      };
+      upd(); tick = setInterval(upd, 1000);
+    }
   }
 
   // ---------- Xem lại bài đã đạt ----------
@@ -178,7 +194,7 @@
     else if (r.passed) head = h('div', { class: 'card center' }, h('div', { class: 'big' }, r.score + '/' + r.total), h('h2', {}, '🎉 Em đã đạt bài ' + L.no + '!'),
       h('div', { class: 'cheer' }, r.cheer), h('p', { class: 'small muted' }, r.journey.open_at ? 'Bài tiếp theo mở lúc ' + fmtDT(r.journey.open_at) + '. Hẹn gặp lại em!' : 'Em có thể học tiếp bài sau.'));
     else head = h('div', { class: 'card center' }, h('div', { class: 'big' }, r.score + '/' + r.total), h('h2', {}, 'Gần đạt rồi!'),
-      h('p', {}, 'Em cần đúng từ ' + r.pass + ' câu. Em đọc lời giải thích bên dưới' + (r.retry_minutes ? ', rồi ' + r.retry_minutes + ' phút nữa làm lại nhé.' : ' rồi làm lại nhé.')));
+      h('p', {}, 'Em cần đúng từ ' + r.pass + '/' + r.total + ' câu. Em đọc lời giải thích bên dưới' + (r.retry_seconds ? ', rồi ' + r.retry_text + ' nữa làm lại nhé.' : ' rồi làm lại nhé.')));
     show(head, h('div', { class: 'card' }, h('b', {}, 'Lời giải thích'), h('div', { style: 'margin-top:8px' }, rows)),
       h('button', { class: 'btn primary block', onclick: home }, 'Về hành trình'));
   }
