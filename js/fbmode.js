@@ -11,7 +11,7 @@ import { call } from './api.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
 /** Bản giao diện chế độ Firestore – đổi mỗi lần sửa fbmode/engine: danh sách thao tác đã tự tắt gắn với từng bản (lên bản mới = thử lại từ đầu). */
-const BUILD = '1.7.0';
+const BUILD = '1.7.1';
 const KEY = 'gts_fb', OFF_KEY = 'gts_fb_off_' + BUILD;
 export const SKIP = Symbol('skip');
 
