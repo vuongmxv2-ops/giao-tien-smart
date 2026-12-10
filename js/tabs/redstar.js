@@ -67,17 +67,28 @@ export async function render(el, app) {
       const ids = new Set(ws.map(w => w.week_id));
       const from = ws.length ? ws.map(w => w.start_date).sort()[0] : '';
       const to = ws.length ? ws.map(w => w.end_date).sort().pop() : '';
-      const [us, sum, incs, duties] = await Promise.all([
+      // Tuần hiện tại đã nằm trong danh sách tải về (cả kỳ hoặc đúng tuần đó) thì không tải lại
+      const curIn = cur && (!isWeek() || fWeek.value === cur.week_id) && ids.has(cur.week_id);
+      const [us, sum, incs, duties, curIncs] = await Promise.all([
         users || app.call('admin.users'),
         app.call('star.summary', { role: fRole.value, period: fWeek.value }),
         allIncidents(isWeek() ? fWeek.value : ''),
-        app.call('duty.list', from ? { from, to } : {})
+        app.call('duty.list', from ? { from, to } : {}),
+        cur && !curIn ? allIncidents(cur.week_id) : null
       ]);
       if (my !== seq) return; // đã chọn kỳ khác trong lúc chờ
       users = us; rules = sum.rules;
       const byId = new Map(us.map(u => [u.user_id, u]));
       const today = b.today || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
       const acc = new Map(sum.rows.map(s => [s.user_id, { ...s, user: byId.get(s.user_id) || { status: 'ACTIVE' }, name: s.full_name, campuses: campusesOf(byId.get(s.user_id) || {}), incs: [], duties: [], last: '' }]));
+      acc.forEach(r => { r.cw = 0; r.cwLast = ''; });
+      (curIncs || incs).forEach(i => {   // bản ghi tuần hiện tại → khối "Nhập dữ liệu tuần này"
+        const r = acc.get(i.submitted_by);
+        if (!r || !cur || i.week_id !== cur.week_id || !SENT.includes(i.status)) return;
+        r.cw++;
+        const at = String(i.submitted_at || i.created_at || '');
+        if (at > r.cwLast) r.cwLast = at;
+      });
       incs.forEach(i => {
         const r = acc.get(i.submitted_by);
         if (!r || !SENT.includes(i.status) || !ids.has(i.week_id)) return;
@@ -119,6 +130,7 @@ export async function render(el, app) {
     const list = visible(), all = inCampus(), n = all.filter(worked).length;
     const stat = (v, l, c) => h('div', { class: 'stat ' + c }, h('div', { class: 'v' }, v), h('div', { class: 'l' }, l));
     body.replaceChildren(
+      weekBox(),
       h('div', { class: 'grid k4', style: 'margin-bottom:12px' }, stat(`${n}/${all.length}`, roleLabel() + ' đã làm việc', 'green'), stat(all.length - n, 'Chưa làm việc', 'red'),
         stat(all.reduce((s, r) => s + r.done, 0), 'Buổi trực hoàn thành', ''), stat(all.filter(canUp).length, 'Đề xuất lên sao', 'green')),
       h('div', { class: 'card', style: 'margin-bottom:10px;padding:10px 12px' },
@@ -139,6 +151,31 @@ export async function render(el, app) {
         { label: 'Để lên sao tiếp', render: r => h('span', { class: 'small' }, r.next) },
         { label: 'Đăng nhập gần nhất', render: r => fmtDateTime(r.user.last_login_at) || 'Chưa đăng nhập' },
         { label: '', render: r => worked(r) ? '' : h('span', { class: 'badge red' }, 'Chưa làm việc') }], list, { empty: 'Không có ai phù hợp.', onRow: detail }));
+  }
+
+  /** Khối "Nhập dữ liệu tuần này": luôn theo tuần hiện tại (không phụ thuộc ô Kỳ), theo ô Khu và Đối tượng. */
+  function weekBox() {
+    if (!cur) return '';
+    const all = inCampus().filter(r => r.user.status === 'ACTIVE');
+    const yes = all.filter(r => r.cw > 0).sort((x, y) => y.cw - x.cw || x.name.localeCompare(y.name, 'vi'));
+    const no = all.filter(r => !r.cw).sort((x, y) => x.name.localeCompare(y.name, 'vi'));
+    const item = (r, right) => h('li', { style: 'display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #eef2f7;cursor:pointer', onclick: () => detail(r) },
+      h('span', {}, r.name), h('span', { class: 'small muted', style: 'text-align:right' }, right));
+    const col = (title, cls, list, right, extra) => h('div', { class: 'card', style: 'padding:10px 12px' },
+      h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px' },
+        h('b', {}, title, ' ', h('span', { class: 'badge ' + cls }, String(list.length))), extra || ''),
+      list.length ? h('ul', { style: 'list-style:none;margin:0;padding:0;max-height:320px;overflow:auto' }, list.map(r => item(r, right(r))))
+        : h('div', { class: 'small muted' }, 'Không có ai.'));
+    const copy = h('button', { class: 'btn sm', onclick: async () => {
+      const txt = `${roleLabel()} chưa nhập dữ liệu ${app.weekLabel(cur)}` + (fCampus.value ? ` – ${app.campusName(fCampus.value)}` : '') + ':\n' + no.map((r, i) => `${i + 1}. ${r.name}`).join('\n');
+      try { await navigator.clipboard.writeText(txt); toast('✔ Đã chép danh sách, dán vào Zalo để nhắc các em', 'ok'); } catch (e) { toast('Không chép được: ' + e.message, 'err'); }
+    } }, '📋 Chép để nhắc');
+    return h('div', { style: 'margin-bottom:12px' },
+      h('h3', { style: 'margin:0 0 8px' }, `📝 Nhập dữ liệu ${app.weekLabel(cur)}`),
+      h('div', { class: 'grid c2' },
+        col('✅ Đã nhập dữ liệu', 'green', yes, r => `${r.cw} bản ghi · gửi gần nhất ${fmtDateTime(r.cwLast)}`),
+        col('⏳ Chưa nhập dữ liệu', 'red', no, r => 'Đăng nhập: ' + (fmtDateTime(r.user.last_login_at) || 'chưa'), no.length ? copy : '')),
+      h('div', { class: 'small muted', style: 'margin-top:4px' }, '"Đã nhập dữ liệu" = có gửi ít nhất một bản ghi vi phạm/tuyên dương xảy ra trong tuần này (không tính bản nháp, bản tự hủy). Bấm vào tên để xem chi tiết.'));
   }
 
   function breakdown(r) {
