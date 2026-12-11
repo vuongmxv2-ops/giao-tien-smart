@@ -83,7 +83,7 @@ export async function render(el, app, params) {
   if (!recordable.length) { el.append(h('div', { class: 'notice red' }, 'Tài khoản chưa được phân công cơ sở/lớp để ghi nhận. Liên hệ Tổng phụ trách.')); return; }
   if (u.role === 'RED_STAR' || u.role === 'YOUTH_COMMAND') el.append(myStarCard(app));
   if (u.role === 'RED_STAR' && !u.allScope && !u.campusIds.length) el.append(h('div', { class: 'notice' }, '📌 Lớp bạn được phân công theo dõi: ', h('b', {}, recordable.map(c => c.name).join(', '))));
-  if (u.role === 'RED_STAR' || u.role === 'YOUTH_COMMAND') el.append(cleanCard(app, recordable));
+  // Thẻ "Tuần n lớp không có lỗi" đã bỏ (11/12/2026): học sinh thấy là bấm luôn, gây phiền. Giữ hàm cleanCard để dùng lại nếu cần.
 
   const camInput = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
   const libInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
