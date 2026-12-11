@@ -74,9 +74,13 @@ export async function render(el, app) {
 
   async function loadSummary() {
     try {
-      const rows = await app.call('check.list', { check_date: fDate.value, session: fSession.value, campus_id: fCampus.value });
+      const wk = (app.boot.weeks || []).find(w => fDate.value >= w.start_date && fDate.value <= w.end_date);
+      const [rows, wClean] = await Promise.all([app.call('check.list', { check_date: fDate.value, session: fSession.value, campus_id: fCampus.value }),
+        wk ? app.call('check.list', { check_date: wk.start_date, session: 'TUAN', item_code: 'KHONG_LOI', campus_id: fCampus.value }).catch(() => []) : []]);
       const by = {};
       const clean = {};
+      // Sao đỏ báo "tuần n lớp không có lỗi" (theo dõi cả tuần)
+      wClean.forEach(r => { if (r.result === 'DAT' && r.note === wk.week_id) clean[r.class_id] = 1; });
       rows.forEach(r => {
         if (r.item_code === 'KHONG_LOI') { if (r.result === 'DAT') clean[r.class_id] = 1; return; }
         const o = by[r.class_id] || (by[r.class_id] = { DAT: 0, CHUA_DAT: 0, CHUA_KT: 0, KHONG_AD: 0 }); if (r.result in o) o[r.result]++;
@@ -84,7 +88,7 @@ export async function render(el, app) {
       const list = classes.filter(c => c.campus_id === fCampus.value).map(c => ({ name: c.name, ...(by[c.class_id] || { DAT: 0, CHUA_DAT: 0, CHUA_KT: 0, KHONG_AD: 0 }), checked: !!by[c.class_id], clean: !!clean[c.class_id] }));
       summary.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Tổng hợp buổi kiểm tra'),
         table([{ label: 'Lớp', key: 'name' }, { label: 'Đạt', key: 'DAT', num: true }, { label: 'Chưa đạt', render: r => h('span', { class: r.CHUA_DAT ? 'neg' : '' }, r.CHUA_DAT), num: true },
-          { label: 'Chưa KT', key: 'CHUA_KT', num: true }, { label: 'Không AD', key: 'KHONG_AD', num: true }, { label: '', render: r => r.checked ? h('span', { class: 'badge green' }, 'Đã KT') : r.clean ? h('span', { class: 'badge green' }, 'Sao đỏ báo không có lỗi') : h('span', { class: 'badge' }, 'Chưa') }], list)));
+          { label: 'Chưa KT', key: 'CHUA_KT', num: true }, { label: 'Không AD', key: 'KHONG_AD', num: true }, { label: '', render: r => r.checked ? h('span', { class: 'badge green' }, 'Đã KT') : r.clean ? h('span', { class: 'badge green' }, wk ? `Sao đỏ báo tuần ${wk.week_no} không có lỗi` : 'Sao đỏ báo không có lỗi') : h('span', { class: 'badge' }, 'Chưa') }], list)));
     } catch { /* tổng hợp không bắt buộc */ }
   }
 
