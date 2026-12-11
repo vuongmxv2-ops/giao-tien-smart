@@ -84,15 +84,16 @@ export async function render(el, app) {
       const today = b.today || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
       const acc = new Map(sum.rows.map(s => [s.user_id, { ...s, user: byId.get(s.user_id) || { status: 'ACTIVE' }, name: s.full_name, campuses: campusesOf(byId.get(s.user_id) || {}), incs: [], duties: [], last: '' }]));
       acc.forEach(r => { r.cw = 0; r.cwLast = ''; r.cleans = []; r.cleanCur = 0; r.cleanBadCur = 0; });
-      // Báo "lớp không có lỗi": nghi báo sai khi cùng lớp, cùng ngày, cùng buổi lại có bản ghi vi phạm
+      // Báo "tuần n lớp không có lỗi": nghi báo sai khi cùng lớp, cùng tuần lại có bản ghi vi phạm (bản cũ theo buổi: cùng ngày, cùng buổi)
       const vio = new Set();
       [...incs, ...(curIncs || [])].forEach(i => {
         if (!SENT.includes(i.status) || i.status === 'BAC_BO' || app.typeById(i.type_id)?.kind === 'CONG') return;
         vio.add(i.class_id_at_time + '|' + i.occurred_date + '|' + sesOf(i.occurred_at));
+        vio.add(i.class_id_at_time + '|W|' + i.week_id);
       });
       cleans.filter(c => c.result === 'DAT').forEach(c => {
         const r = acc.get(c.checked_by); if (!r) return;
-        const x = { ...c, bad: vio.has(c.class_id + '|' + c.check_date + '|' + c.session) };
+        const x = { ...c, bad: vio.has(c.session === 'TUAN' ? c.class_id + '|W|' + c.note : c.class_id + '|' + c.check_date + '|' + c.session) };
         if (cur && c.check_date >= cur.start_date && c.check_date <= cur.end_date) {
           r.cleanCur++; if (x.bad) r.cleanBadCur++;
           if (String(c.checked_at) > r.cwLast) r.cwLast = String(c.checked_at);
@@ -198,7 +199,7 @@ export async function render(el, app) {
         col('✅ Đã nhập dữ liệu', 'green', yes, r => h('span', {}, [r.cw ? `${r.cw} bản ghi` : '', r.cleanCur ? `${r.cleanCur} lần báo không lỗi` : ''].filter(Boolean).join(' · ')
           + ` · gần nhất ${fmtDateTime(r.cwLast)}`, r.cleanBadCur ? h('span', { class: 'badge red', style: 'margin-left:4px' }, `⚠ ${r.cleanBadCur} báo sai?`) : '')),
         col('⏳ Chưa nhập dữ liệu', 'red', no, r => 'Đăng nhập: ' + (fmtDateTime(r.user.last_login_at) || 'chưa'), no.length ? copy : '')),
-      h('div', { class: 'small muted', style: 'margin-top:4px' }, '"Đã nhập dữ liệu" = trong tuần này có gửi bản ghi vi phạm/tuyên dương (không tính bản nháp, bản tự hủy) hoặc báo "lớp không có lỗi". "Báo sai?" = báo lớp không có lỗi nhưng cùng buổi lớp đó lại có bản ghi vi phạm. Bấm vào tên để xem chi tiết.'));
+      h('div', { class: 'small muted', style: 'margin-top:4px' }, '"Đã nhập dữ liệu" = trong tuần này có gửi bản ghi vi phạm/tuyên dương (không tính bản nháp, bản tự hủy) hoặc báo "lớp không có lỗi". "Báo sai?" = báo "tuần này lớp không có lỗi" nhưng trong tuần lớp đó lại có bản ghi vi phạm. Bấm vào tên để xem chi tiết.'));
   }
 
   function breakdown(r) {
@@ -231,9 +232,9 @@ export async function render(el, app) {
         { label: 'Lý do xử lý', render: i => i.review_reason || '' },
         { label: 'Ảnh', render: i => i.evidence.length ? h('button', { class: 'btn sm', onclick: () => viewEvidence(app, i) }, `Xem ${i.evidence.length}`) : '—' }], r.incs, { empty: 'Chưa gửi bản ghi nào.' }),
       h('h3', {}, `Báo lớp không có lỗi (${r.cleans.length})`),
-      table([{ label: 'Ngày', render: c => fmtDate(c.check_date) }, { label: 'Buổi', render: c => sesText(c.session) }, { label: 'Lớp', render: c => app.classById(c.class_id)?.name || '' },
+      table([{ label: 'Tuần / buổi', render: c => c.session === 'TUAN' ? 'Tuần ' + weekNo(c.note) : `${sesText(c.session)} ${fmtDate(c.check_date)}` }, { label: 'Lớp', render: c => app.classById(c.class_id)?.name || '' },
         { label: 'Lúc báo', render: c => fmtDateTime(c.checked_at) },
-        { label: '', render: c => c.bad ? h('span', { class: 'badge red' }, '⚠ Cùng buổi có bản ghi vi phạm') : '' }], r.cleans, { empty: 'Chưa báo lần nào.' }),
+        { label: '', render: c => c.bad ? h('span', { class: 'badge red' }, c.session === 'TUAN' ? '⚠ Trong tuần lớp có bản ghi vi phạm' : '⚠ Cùng buổi có bản ghi vi phạm') : '' }], r.cleans, { empty: 'Chưa báo lần nào.' }),
       h('h3', {}, `Buổi trực (hoàn thành ${r.done}/${r.assigned}` + (r.miss ? `, bỏ ${r.miss}` : '') + ')'),
       table([{ label: 'Ngày', render: d => fmtDate(d.duty_date) }, { label: 'Nhiệm vụ', key: 'task_name' }, { label: 'Cơ sở', render: d => app.campusName(d.campus_id) },
         { label: 'Trạng thái', render: d => d.missed ? h('span', { class: 'badge red' }, 'Bỏ trực') : badge(d.status) }], r.duties, { empty: 'Không được phân công trực.' })),
