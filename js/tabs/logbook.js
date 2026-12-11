@@ -124,7 +124,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
         } }, '✕ Bỏ dòng')),
       ln.warnEl,
       h('div', { class: 'grid c2' }, field('Lớp', ln.cls), field(praise ? 'Ngày' : 'Ngày (theo sổ)', ln.date)), field(praise ? 'Giờ' : 'Giờ (theo sổ)', ln.time),
-      field(praise ? 'Nội dung tuyên dương' : 'Lỗi vi phạm / nội dung tuyên dương', ln.type), field('Học sinh', ln.student), field('Ghi chú', ln.note));
+      field('Học sinh', ln.student), field(praise ? 'Nội dung tuyên dương' : 'Lỗi vi phạm / nội dung tuyên dương', ln.type), field('Ghi chú', ln.note));
     if (preset.warn?.length) ln.el.style.borderColor = '#f59e0b';
     lines.push(ln); list.append(ln.el); renumber();
     return ln;
