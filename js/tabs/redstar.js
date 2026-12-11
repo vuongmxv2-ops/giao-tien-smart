@@ -69,19 +69,38 @@ export async function render(el, app) {
       const to = ws.length ? ws.map(w => w.end_date).sort().pop() : '';
       // Tuần hiện tại đã nằm trong danh sách tải về (cả kỳ hoặc đúng tuần đó) thì không tải lại
       const curIn = cur && (!isWeek() || fWeek.value === cur.week_id) && ids.has(cur.week_id);
-      const [us, sum, incs, duties, curIncs] = await Promise.all([
+      const cFrom = [from, cur?.start_date].filter(Boolean).sort()[0] || '', cTo = [to, cur?.end_date].filter(Boolean).sort().pop() || '';
+      const [us, sum, incs, duties, curIncs, cleans] = await Promise.all([
         users || app.call('admin.users'),
         app.call('star.summary', { role: fRole.value, period: fWeek.value }),
         allIncidents(isWeek() ? fWeek.value : ''),
         app.call('duty.list', from ? { from, to } : {}),
-        cur && !curIn ? allIncidents(cur.week_id) : null
+        cur && !curIn ? allIncidents(cur.week_id) : null,
+        app.call('check.list', { item_code: 'KHONG_LOI', from: cFrom, to: cTo }).catch(() => [])
       ]);
       if (my !== seq) return; // đã chọn kỳ khác trong lúc chờ
       users = us; rules = sum.rules;
       const byId = new Map(us.map(u => [u.user_id, u]));
       const today = b.today || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
       const acc = new Map(sum.rows.map(s => [s.user_id, { ...s, user: byId.get(s.user_id) || { status: 'ACTIVE' }, name: s.full_name, campuses: campusesOf(byId.get(s.user_id) || {}), incs: [], duties: [], last: '' }]));
-      acc.forEach(r => { r.cw = 0; r.cwLast = ''; });
+      acc.forEach(r => { r.cw = 0; r.cwLast = ''; r.cleans = []; r.cleanCur = 0; r.cleanBadCur = 0; });
+      // Báo "lớp không có lỗi": nghi báo sai khi cùng lớp, cùng ngày, cùng buổi lại có bản ghi vi phạm
+      const vio = new Set();
+      [...incs, ...(curIncs || [])].forEach(i => {
+        if (!SENT.includes(i.status) || i.status === 'BAC_BO' || app.typeById(i.type_id)?.kind === 'CONG') return;
+        vio.add(i.class_id_at_time + '|' + i.occurred_date + '|' + sesOf(i.occurred_at));
+      });
+      cleans.filter(c => c.result === 'DAT').forEach(c => {
+        const r = acc.get(c.checked_by); if (!r) return;
+        const x = { ...c, bad: vio.has(c.class_id + '|' + c.check_date + '|' + c.session) };
+        if (cur && c.check_date >= cur.start_date && c.check_date <= cur.end_date) {
+          r.cleanCur++; if (x.bad) r.cleanBadCur++;
+          if (String(c.checked_at) > r.cwLast) r.cwLast = String(c.checked_at);
+        }
+        if (c.check_date >= from && c.check_date <= to) r.cleans.push(x);
+      });
+      const sk = c => c.check_date + (c.session === 'CHIEU' ? '2' : '1');   // mới nhất trước: chiều sau sáng
+      acc.forEach(r => r.cleans.sort((p, q) => sk(q).localeCompare(sk(p))));
       (curIncs || incs).forEach(i => {   // bản ghi tuần hiện tại → khối "Nhập dữ liệu tuần này"
         const r = acc.get(i.submitted_by);
         if (!r || !cur || i.week_id !== cur.week_id || !SENT.includes(i.status)) return;
@@ -107,7 +126,10 @@ export async function render(el, app) {
     } catch (e) { if (my === seq) errorBox(body, e, load); }
   }
 
-  const worked = r => r.sent > 0 || r.done > 0;
+  const worked = r => r.sent > 0 || r.done > 0 || r.cleans?.length > 0;
+  /** Buổi của một thời điểm (giờ Việt Nam): trước 12 giờ là SANG. */
+  const sesOf = iso => { const d = new Date(iso); return isNaN(d) ? '' : new Date(d.getTime() + 7 * 36e5).getUTCHours() < 12 ? 'SANG' : 'CHIEU'; };
+  const sesText = s => s === 'SANG' ? 'sáng' : 'chiều';
   const canUp = r => r.star > approvedStar(r);
   const plain = s => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
@@ -157,8 +179,8 @@ export async function render(el, app) {
   function weekBox() {
     if (!cur) return '';
     const all = inCampus().filter(r => r.user.status === 'ACTIVE');
-    const yes = all.filter(r => r.cw > 0).sort((x, y) => y.cw - x.cw || x.name.localeCompare(y.name, 'vi'));
-    const no = all.filter(r => !r.cw).sort((x, y) => x.name.localeCompare(y.name, 'vi'));
+    const yes = all.filter(r => r.cw > 0 || r.cleanCur > 0).sort((x, y) => (y.cw + y.cleanCur) - (x.cw + x.cleanCur) || x.name.localeCompare(y.name, 'vi'));
+    const no = all.filter(r => !r.cw && !r.cleanCur).sort((x, y) => x.name.localeCompare(y.name, 'vi'));
     const item = (r, right) => h('li', { style: 'display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #eef2f7;cursor:pointer', onclick: () => detail(r) },
       h('span', {}, r.name), h('span', { class: 'small muted', style: 'text-align:right' }, right));
     const col = (title, cls, list, right, extra) => h('div', { class: 'card', style: 'padding:10px 12px' },
@@ -173,9 +195,10 @@ export async function render(el, app) {
     return h('div', { style: 'margin-bottom:12px' },
       h('h3', { style: 'margin:0 0 8px' }, `📝 Nhập dữ liệu ${app.weekLabel(cur)}`),
       h('div', { class: 'grid c2' },
-        col('✅ Đã nhập dữ liệu', 'green', yes, r => `${r.cw} bản ghi · gửi gần nhất ${fmtDateTime(r.cwLast)}`),
+        col('✅ Đã nhập dữ liệu', 'green', yes, r => h('span', {}, [r.cw ? `${r.cw} bản ghi` : '', r.cleanCur ? `${r.cleanCur} lần báo không lỗi` : ''].filter(Boolean).join(' · ')
+          + ` · gần nhất ${fmtDateTime(r.cwLast)}`, r.cleanBadCur ? h('span', { class: 'badge red', style: 'margin-left:4px' }, `⚠ ${r.cleanBadCur} báo sai?`) : '')),
         col('⏳ Chưa nhập dữ liệu', 'red', no, r => 'Đăng nhập: ' + (fmtDateTime(r.user.last_login_at) || 'chưa'), no.length ? copy : '')),
-      h('div', { class: 'small muted', style: 'margin-top:4px' }, '"Đã nhập dữ liệu" = có gửi ít nhất một bản ghi vi phạm/tuyên dương xảy ra trong tuần này (không tính bản nháp, bản tự hủy). Bấm vào tên để xem chi tiết.'));
+      h('div', { class: 'small muted', style: 'margin-top:4px' }, '"Đã nhập dữ liệu" = trong tuần này có gửi bản ghi vi phạm/tuyên dương (không tính bản nháp, bản tự hủy) hoặc báo "lớp không có lỗi". "Báo sai?" = báo lớp không có lỗi nhưng cùng buổi lớp đó lại có bản ghi vi phạm. Bấm vào tên để xem chi tiết.'));
   }
 
   function breakdown(r) {
@@ -207,6 +230,10 @@ export async function render(el, app) {
         { label: 'Điểm', render: i => i.approved_points !== '' && i.approved_points != null ? signed(i.approved_points) : '—', num: true }, { label: 'Trạng thái', render: i => badge(i.status) },
         { label: 'Lý do xử lý', render: i => i.review_reason || '' },
         { label: 'Ảnh', render: i => i.evidence.length ? h('button', { class: 'btn sm', onclick: () => viewEvidence(app, i) }, `Xem ${i.evidence.length}`) : '—' }], r.incs, { empty: 'Chưa gửi bản ghi nào.' }),
+      h('h3', {}, `Báo lớp không có lỗi (${r.cleans.length})`),
+      table([{ label: 'Ngày', render: c => fmtDate(c.check_date) }, { label: 'Buổi', render: c => sesText(c.session) }, { label: 'Lớp', render: c => app.classById(c.class_id)?.name || '' },
+        { label: 'Lúc báo', render: c => fmtDateTime(c.checked_at) },
+        { label: '', render: c => c.bad ? h('span', { class: 'badge red' }, '⚠ Cùng buổi có bản ghi vi phạm') : '' }], r.cleans, { empty: 'Chưa báo lần nào.' }),
       h('h3', {}, `Buổi trực (hoàn thành ${r.done}/${r.assigned}` + (r.miss ? `, bỏ ${r.miss}` : '') + ')'),
       table([{ label: 'Ngày', render: d => fmtDate(d.duty_date) }, { label: 'Nhiệm vụ', key: 'task_name' }, { label: 'Cơ sở', render: d => app.campusName(d.campus_id) },
         { label: 'Trạng thái', render: d => d.missed ? h('span', { class: 'badge red' }, 'Bỏ trực') : badge(d.status) }], r.duties, { empty: 'Không được phân công trực.' })),
