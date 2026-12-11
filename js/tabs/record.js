@@ -26,32 +26,27 @@ function myStarCard(app) {
 }
 
 /**
- * Thẻ "Lớp không có lỗi": Sao đỏ / BCH kiểm tra xong một lớp, một buổi mà không thấy vi phạm thì bấm báo.
- * Không tính điểm thi đua lớp, không cộng điểm Sao đỏ; chỉ để thầy biết em đã làm việc. Hủy được trong 7 ngày.
+ * Thẻ "Tuần n lớp không có lỗi": Sao đỏ / BCH theo dõi một lớp cả tuần mà không thấy vi phạm thì báo cho TUẦN HIỆN TẠI.
+ * Không tính điểm thi đua lớp, không cộng điểm Sao đỏ; chỉ để thầy biết em đã làm việc. Hủy được trong tuần đó.
  */
 function cleanCard(app, recordable) {
-  const b = app.boot;
-  const today = b.today || new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
-  const minDay = new Date(Date.parse(today + 'T00:00:00Z') - 6 * 864e5).toISOString().slice(0, 10);
-  const hourVN = new Date(Date.now() + 7 * 36e5).getUTCHours();
+  const wk = app.boot.current_week;
+  const n = wk ? wk.week_no : '';
   const multi = new Set(recordable.map(c => c.campus_id)).size > 1;
   const fClass = h('select', {}, options(recordable, { value: 'class_id', label: c => multi ? `${c.name} – ${app.campusName(c.campus_id)}` : c.name,
     empty: recordable.length > 1 ? '— Chọn lớp —' : undefined, selected: recordable.length === 1 ? recordable[0].class_id : undefined }));
-  const fDate = h('input', { type: 'date', value: today, max: today, min: minDay });
-  const fSes = h('select', {}, options([{ value: 'SANG', label: 'Buổi sáng' }, { value: 'CHIEU', label: 'Buổi chiều' }], { selected: hourVN < 12 ? 'SANG' : 'CHIEU' }));
   const mineBox = h('div', { style: 'margin-top:8px' });
-  const btn = h('button', { class: 'btn green block', type: 'button', style: 'min-height:48px;font-size:16px', onclick: send }, '✔ BÁO LỚP KHÔNG CÓ LỖI');
-  const ses = s => s === 'SANG' ? 'sáng' : 'chiều';
-  const dmy = d => d.split('-').reverse().join('/');
+  const btn = h('button', { class: 'btn green block', type: 'button', style: 'min-height:48px;font-size:16px', onclick: send }, `✔ BÁO: TUẦN ${n} LỚP KHÔNG CÓ LỖI`);
+  const what = r => r.week_no ? `Tuần ${r.week_no}` : `${r.session === 'SANG' ? 'sáng' : 'chiều'} ${r.check_date.split('-').reverse().join('/')}`;
 
   async function send() {
-    if (!fClass.value) return toast('Chọn lớp em đã kiểm tra.', 'err');
+    if (!fClass.value) return toast('Chọn lớp em theo dõi.', 'err');
     btn.disabled = true;
     try {
-      const r = await app.call('check.clean', { class_id: fClass.value, check_date: fDate.value, session: fSes.value, client_request_id: uid() });
+      const r = await app.call('check.clean', { class_id: fClass.value, client_request_id: uid() });
       const name = app.classById(fClass.value)?.name || '';
-      if (r.existed) toast(r.mine ? `Em đã báo lớp ${name} buổi này rồi.` : `Lớp ${name} buổi này đã được ${r.by || 'bạn khác'} báo không có lỗi.`, 'info', 5000);
-      else toast(`✔ Đã báo: lớp ${name} không có lỗi buổi ${ses(fSes.value)} ${dmy(fDate.value)}.`, 'ok', 5000);
+      if (r.existed) toast(r.mine ? `Em đã báo lớp ${name} tuần ${r.week_no} rồi.` : `Lớp ${name} tuần ${r.week_no} đã được ${r.by || 'bạn khác'} báo không có lỗi.`, 'info', 5000);
+      else toast(`✔ Đã báo: tuần ${r.week_no} lớp ${name} không có lỗi.`, 'ok', 5000);
       loadMine();
     } catch (e) { toast(e.message, 'err', 7000); }
     finally { btn.disabled = false; }
@@ -60,11 +55,11 @@ function cleanCard(app, recordable) {
   async function loadMine() {
     try {
       const rows = await app.call('check.cleanMine');
-      mineBox.replaceChildren(rows.length ? h('div', { class: 'small' }, h('b', {}, 'Em đã báo (7 ngày gần nhất): '),
+      mineBox.replaceChildren(rows.length ? h('div', { class: 'small' }, h('b', {}, 'Em đã báo: '),
         ...rows.map(r => h('span', { class: 'badge green', style: 'margin:2px 4px 2px 0;display:inline-flex;gap:6px;align-items:center' },
-          `${r.class_name} · ${ses(r.session)} ${dmy(r.check_date)}`,
+          `${what(r)} · ${r.class_name}`,
           h('button', { type: 'button', class: 'btn ghost sm', style: 'padding:0 6px;min-height:0', title: 'Hủy lần báo này', onclick: async () => {
-            if (!confirm(`Hủy báo "không có lỗi" lớp ${r.class_name} buổi ${ses(r.session)} ${dmy(r.check_date)}?`)) return;
+            if (!confirm(`Hủy báo "${what(r)} lớp ${r.class_name} không có lỗi"?`)) return;
             try { await app.call('check.cleanUndo', { check_id: r.check_id }); toast('Đã hủy', 'ok'); loadMine(); } catch (e) { toast(e.message, 'err'); }
           } }, '✕')))) : '');
     } catch { mineBox.replaceChildren(); }
@@ -72,12 +67,11 @@ function cleanCard(app, recordable) {
   loadMine();
 
   return h('details', { class: 'card acc', style: 'margin-bottom:10px' },
-    h('summary', { style: 'cursor:pointer;font-weight:700' }, '✔ Lớp không có lỗi? Bấm vào đây để báo'),
+    h('summary', { style: 'cursor:pointer;font-weight:700' }, `✔ Tuần ${n} lớp không có lỗi? Bấm vào đây để báo`),
     h('div', { style: 'padding-top:8px' },
-      h('div', { class: 'small muted', style: 'margin-bottom:8px' }, 'Kiểm tra xong mà lớp không có vi phạm thì báo ở đây (không cần ảnh). Báo này không cộng, không trừ điểm; thầy dùng để biết em đã làm việc. Nếu sau đó lớp bị ghi vi phạm cùng buổi, thầy sẽ xem lại.'),
-      h('div', { class: 'grid c2' }, field('Lớp', fClass), field('Ngày', fDate)), field('Buổi', fSes), btn, mineBox));
+      h('div', { class: 'small muted', style: 'margin-bottom:8px' }, `Theo dõi lớp cả tuần ${n}${wk ? ` (${app.weekLabel(wk).replace(/^Tuần \d+ /, '')})` : ''} mà không có vi phạm thì cuối tuần báo ở đây (không cần ảnh). Báo này không cộng, không trừ điểm; thầy dùng để biết em đã làm việc. Nếu sau đó lớp bị ghi vi phạm trong tuần, thầy sẽ xem lại.`),
+      field('Lớp', fClass), wk ? btn : h('div', { class: 'notice' }, 'Hôm nay không thuộc tuần học nào.'), mineBox));
 }
-
 /** TAB 2 – GHI NHẬN VI PHẠM – MINH CHỨNG */
 export async function render(el, app, params) {
   const b = app.boot, u = app.user;
