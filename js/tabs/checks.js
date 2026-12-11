@@ -30,7 +30,8 @@ export async function render(el, app) {
       const rows = await app.call('check.list', { check_date: fDate.value, session: fSession.value, class_id: fClass.value });
       state = {};
       (b.settings.check_items || []).forEach(it => { state[it.code] = { result: 'CHUA_KT', note: '' }; });
-      rows.forEach(r => { state[r.item_code] = { result: r.result, note: r.note }; });
+      // Chỉ các mục kiểm tra đã cấu hình (bỏ qua dòng "Lớp không có lỗi" của Sao đỏ để không bị ghi đè khi lưu)
+      rows.forEach(r => { if (state[r.item_code]) state[r.item_code] = { result: r.result, note: r.note }; });
       draw();
       loadSummary();
     } catch (e) { errorBox(body, e, load); }
@@ -75,11 +76,15 @@ export async function render(el, app) {
     try {
       const rows = await app.call('check.list', { check_date: fDate.value, session: fSession.value, campus_id: fCampus.value });
       const by = {};
-      rows.forEach(r => { const o = by[r.class_id] || (by[r.class_id] = { DAT: 0, CHUA_DAT: 0, CHUA_KT: 0, KHONG_AD: 0 }); o[r.result]++; });
-      const list = classes.filter(c => c.campus_id === fCampus.value).map(c => ({ name: c.name, ...(by[c.class_id] || { DAT: 0, CHUA_DAT: 0, CHUA_KT: 0, KHONG_AD: 0 }), checked: !!by[c.class_id] }));
+      const clean = {};
+      rows.forEach(r => {
+        if (r.item_code === 'KHONG_LOI') { if (r.result === 'DAT') clean[r.class_id] = 1; return; }
+        const o = by[r.class_id] || (by[r.class_id] = { DAT: 0, CHUA_DAT: 0, CHUA_KT: 0, KHONG_AD: 0 }); if (r.result in o) o[r.result]++;
+      });
+      const list = classes.filter(c => c.campus_id === fCampus.value).map(c => ({ name: c.name, ...(by[c.class_id] || { DAT: 0, CHUA_DAT: 0, CHUA_KT: 0, KHONG_AD: 0 }), checked: !!by[c.class_id], clean: !!clean[c.class_id] }));
       summary.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Tổng hợp buổi kiểm tra'),
         table([{ label: 'Lớp', key: 'name' }, { label: 'Đạt', key: 'DAT', num: true }, { label: 'Chưa đạt', render: r => h('span', { class: r.CHUA_DAT ? 'neg' : '' }, r.CHUA_DAT), num: true },
-          { label: 'Chưa KT', key: 'CHUA_KT', num: true }, { label: 'Không AD', key: 'KHONG_AD', num: true }, { label: '', render: r => r.checked ? h('span', { class: 'badge green' }, 'Đã KT') : h('span', { class: 'badge' }, 'Chưa') }], list)));
+          { label: 'Chưa KT', key: 'CHUA_KT', num: true }, { label: 'Không AD', key: 'KHONG_AD', num: true }, { label: '', render: r => r.checked ? h('span', { class: 'badge green' }, 'Đã KT') : r.clean ? h('span', { class: 'badge green' }, 'Sao đỏ báo không có lỗi') : h('span', { class: 'badge' }, 'Chưa') }], list)));
     } catch { /* tổng hợp không bắt buộc */ }
   }
 
