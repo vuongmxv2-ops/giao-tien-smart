@@ -287,7 +287,7 @@ function renderShell() {
     installBtn(),
     u.has_password ? h('button', { onclick: openChangePassword }, h('span', { class: 'ic' }, '🔑'), 'Đổi mật khẩu') : '',
     h('button', { onclick: logout }, h('span', { class: 'ic' }, '↩'), 'Đăng xuất'),
-    h('button', { onclick: logoutAll }, h('span', { class: 'ic' }, '📵'), 'Đăng xuất mọi thiết bị'));
+    u.role === 'ADMIN' ? h('button', { onclick: logoutAll }, h('span', { class: 'ic' }, '📵'), 'Đăng xuất mọi thiết bị') : '');
   const main = h('main', { id: 'view' });
   // Thanh dưới chỉ hiện nút của chức năng người dùng được phép (Sao đỏ: chỉ Ghi nhận + Menu)
   const vis = id => app.visibleTabs().some(t => t.id === id);
@@ -317,7 +317,7 @@ function openMenu() {
     (() => { const b = installBtn(); b.addEventListener('click', () => m.close()); return b; })(),
     app.user.has_password ? h('button', { onclick: () => { m.close(); openChangePassword(); } }, h('span', { class: 'ic' }, '🔑'), 'Đổi mật khẩu') : '',
     h('button', { onclick: () => { m.close(); logout(); } }, h('span', { class: 'ic' }, '↩'), 'Đăng xuất'),
-    h('button', { onclick: () => { m.close(); logoutAll(); } }, h('span', { class: 'ic' }, '📵'), 'Đăng xuất mọi thiết bị'));
+    app.user.role === 'ADMIN' ? h('button', { onclick: () => { m.close(); logoutAll(); } }, h('span', { class: 'ic' }, '📵'), 'Đăng xuất mọi thiết bị') : '');
   const m = modal({ title: 'Tất cả chức năng', body: grid });
 }
 
