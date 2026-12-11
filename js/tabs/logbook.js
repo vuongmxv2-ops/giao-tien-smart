@@ -311,7 +311,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
       h('button', { class: 'btn', type: 'button', style: 'min-height:80px', onclick: () => pick.click() }, '🖼️ Chọn ảnh trang sổ từ thư viện')),
     cam, pick, h('div', { style: 'margin:10px 0' }, thumbs, photoBar),
     h('div', { class: 'grid c2' }, field('Cơ sở', fCampus), field('Ngày trực (theo sổ)', fDate, 'Được nhập lại các ngày trong tuần đó (thứ Sáu, thứ Bảy, Chủ nhật vẫn nhập bù được cho tuần trước).')),
-    h('details', { class: 'acc', open: true, style: 'margin:6px 0 12px' }, h('summary', {}, '✍️ Nhập nhanh: gõ hoặc nói theo sổ, ứng dụng tự tách dòng'),
+    h('details', { class: 'acc', style: 'margin:6px 0 12px' }, h('summary', {}, '✍️ Nhập nhanh: gõ hoặc nói theo sổ, ứng dụng tự tách dòng'),
       h('div', { style: 'padding-top:8px' },
         h('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Mỗi ý một dòng: tên học sinh + lỗi (có thể nhiều tên, nhiều lỗi cách nhau dấu phẩy). Dòng ghi ngày (28/10/2026) hoặc buổi (Buổi chiều, HĐGG, chào cờ) áp dụng cho các dòng sau. Có thể bấm 🎤 trên bàn phím điện thoại để đọc thay vì gõ.'),
         quickText,
