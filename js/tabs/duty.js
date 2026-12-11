@@ -67,7 +67,10 @@ export async function render(el, app) {
       if (!items.length && fMode.value === 'month') return;
       list.append(h('div', { class: 'item' }, h('div', { style: 'width:96px;flex:none' }, h('b', {}, wdLabel(d)), h('div', { class: 'small muted' }, fmtDate(d))),
         h('div', { class: 'grow' }, items.length ? items.map(r => h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px' },
-          h('span', { class: 'badge blue' }, sessionName(r.session)), h('span', {}, `${r.task_name}: `, h('b', {}, r.user_name)), h('span', { class: 'small muted' }, app.campusName(r.campus_id)), badge(r.status),
+          h('span', { class: 'badge blue' }, sessionName(r.session)), h('span', {}, `${r.task_name}: `, r.user_id === app.user.user_id
+            // Tên của chính tài khoản đang đăng nhập: tô nổi bật để em dễ thấy lịch của mình giữa cả danh sách
+            ? h('b', { style: 'background:#fff3b0;color:#b71c1c;padding:1px 6px;border-radius:6px;box-shadow:0 0 0 1px #f9a825' }, '★ ' + r.user_name)
+            : h('b', {}, r.user_name)), h('span', { class: 'small muted' }, app.campusName(r.campus_id)), badge(r.status),
           manage ? h('button', { class: 'btn ghost sm', onclick: () => editDuty(r) }, 'Sửa') : '',
           manage ? h('button', { class: 'btn ghost sm', onclick: () => swap(r) }, 'Đổi lịch') : '',
           manage ? h('button', { class: 'btn ghost sm', onclick: async () => { const why = await askReason('Xóa lịch trực', { okLabel: 'Xóa', kind: 'red' }); if (!why) return; await app.call('duty.delete', { duty_id: r.duty_id, reason: why }); load(); } }, 'Xóa') : ''))
