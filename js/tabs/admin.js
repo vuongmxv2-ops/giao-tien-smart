@@ -1,4 +1,4 @@
-import { h, options, field, toast, loading, errorBox, table, badge, fmtDate, fmtDateTime, askReason, modal, readSheetFile, mapColumns, devNote, confirmBox, fold, searchSelect } from '../ui.js';
+import { h, esc, lib, options, field, toast, loading, errorBox, table, badge, fmtDate, fmtDateTime, askReason, modal, readSheetFile, mapColumns, devNote, confirmBox, fold, searchSelect } from '../ui.js';
 import { tieLabel } from './scores.js';
 
 const ROLES = [{ value: 'ADMIN', label: 'Tổng phụ trách Đội (ADMIN)' }, { value: 'SCHOOL_LEADER', label: 'Ban giám hiệu' }, { value: 'YOUTH_COMMAND', label: 'Ban chỉ huy Liên đội' },
@@ -214,11 +214,14 @@ export async function render(el, app) {
     const helpBox = h('div', { class: 'small muted', style: 'margin-bottom:8px' });
     const saveBtn = h('button', { class: 'btn primary', disabled: true, onclick: save }, 'Lưu thay đổi');
     const autoBtn = h('button', { class: 'btn', onclick: auto }, '⚡ Tự phân công chéo theo khối');
+    const qrBtn = h('button', { class: 'btn', onclick: () => makeQr(null) }, '🔳 In mã QR đăng nhập');
+    const qrOffBtn = h('button', { class: 'btn ghost', onclick: revokeQr }, '⛔ Thu hồi tất cả mã QR');
+    let qrOn = {};
     const q = h('input', { type: 'search', placeholder: '🔎 Tìm theo lớp, họ tên, tên đăng nhập' });
     const listBox = h('div');
     q.addEventListener('input', draw);
     const segBtns = Object.keys(ROLE_UI).map(k => { const b = h('button', { type: 'button', onclick: () => switchRole(k) }, ROLE_UI[k].tab); b.dataset.k = k; seg.append(b); return b; });
-    body.append(seg, helpBox, h('div', { class: 'type-tools' }, q, saveBtn, autoBtn), listBox);
+    body.append(seg, helpBox, h('div', { class: 'type-tools' }, q, saveBtn, autoBtn, qrBtn, qrOffBtn), listBox);
     switchRole('RED_STAR');
 
     async function switchRole(k) {
@@ -227,6 +230,7 @@ export async function render(el, app) {
       segBtns.forEach(b => b.classList.toggle('on', b.dataset.k === k));
       helpBox.textContent = ROLE_UI[k].help;
       autoBtn.hidden = k !== 'RED_STAR';
+      qrBtn.hidden = qrOffBtn.hidden = !hasQr();
       load();
     }
     function cur(r) { return dirty.get(r.user_id) || { name: r.name, own_class_id: r.own_class_id, class_ids: r.class_ids, campus_ids: r.campus_ids }; }
@@ -239,8 +243,51 @@ export async function render(el, app) {
     async function load() {
       loading(listBox);
       const want = role;
-      try { const data = await app.call('admin.members', { role: want }); if (want !== role) return; rows = data; dirty.clear(); refreshBtn(); draw(); }
-      catch (e) { errorBox(listBox, e, load); }
+      try {
+        const [data, qs] = await Promise.all([app.call('admin.members', { role: want }), hasQr() ? app.call('admin.qrStatus').catch(() => ({})) : {}]);
+        if (want !== role) return; rows = data; qrOn = qs || {}; dirty.clear(); refreshBtn(); draw();
+      } catch (e) { errorBox(listBox, e, load); }
+    }
+    function hasQr() { return role === 'YOUTH_COMMAND' && app.user.role === 'ADMIN'; }
+    async function makeQr(r) {
+      const list = r ? [r] : rows.filter(x => x.status === 'ACTIVE');
+      if (!list.length) return toast('Không có tài khoản nào.', 'warn');
+      const who = r ? `${cur(r).name} (${r.username})` : `tất cả ${list.length} bạn BCH`;
+      if (!await confirmBox('In mã QR đăng nhập', `Tạo mã QR mới cho ${who}. Quét mã là vào thẳng ứng dụng, không cần mật khẩu, nên phát tận tay từng em và dặn không cho người khác chụp. Mã QR cũ (nếu có) sẽ hết hiệu lực.`, 'Tạo và in')) return;
+      const w = window.open('', '_blank');
+      if (!w) return toast('Trình duyệt chặn cửa sổ in. Cho phép cửa sổ bật lên rồi thử lại.', 'warn');
+      w.document.write('<p style="font-family:sans-serif">Đang tạo mã QR…</p>');
+      try {
+        const made = await app.call('admin.qrCreate', { role: 'YOUTH_COMMAND', user_ids: list.map(x => x.user_id) });
+        const QR = await lib('QRCode');
+        const base = location.origin + location.pathname;
+        const cards = [];
+        for (const m of made) {
+          const box = h('div', { style: 'position:fixed;left:-9999px;top:0' }); document.body.append(box);
+          new QR(box, { text: base + '#qr=' + m.key, width: 300, height: 300, correctLevel: QR.CorrectLevel.M });
+          const c = box.querySelector('canvas'); const src = c ? c.toDataURL('image/png') : (box.querySelector('img')?.src || ''); box.remove();
+          const row = rows.find(x => x.user_id === m.user_id);
+          cards.push(`<div class="card"><div class="t">GIAO TIẾN SMART</div><img src="${src}" alt="QR"><div class="n">${esc(m.full_name)}</div>
+            <div class="s">${row && row.own_class_name ? 'Lớp ' + esc(row.own_class_name) + ' · ' : ''}BCH Liên đội${m.username ? ' · ' + esc(m.username) : ''}</div>
+            <div class="g">Mở camera điện thoại, quét mã để vào ứng dụng.<br><b>Mã riêng của em – không cho người khác xem, chụp.</b></div></div>`);
+        }
+        w.document.open();
+        w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Mã QR đăng nhập BCH</title><style>
+          body{font-family:"Times New Roman",serif;margin:8mm}.wrap{display:flex;flex-wrap:wrap;gap:6mm}
+          .card{width:58mm;border:1px dashed #555;padding:4mm;text-align:center;page-break-inside:avoid}
+          .card img{width:42mm;height:42mm}.t{font-weight:bold;font-size:12pt;color:#0d47a1}.n{font-weight:bold;font-size:14pt;margin-top:2mm}
+          .s{font-size:11pt}.g{font-size:9.5pt;margin-top:2mm}@media print{.noprint{display:none}}</style></head>
+          <body><p class="noprint"><button onclick="print()">In mã QR</button> – Cắt theo đường kẻ, phát tận tay từng em.</p><div class="wrap">${cards.join('')}</div></body></html>`);
+        w.document.close();
+        setTimeout(() => w.print(), 400);
+        toast(`Đã tạo ${made.length} mã QR.`, 'ok');
+        load();
+      } catch (e) { w.close(); toast(e.message, 'err'); }
+    }
+    async function revokeQr() {
+      if (!await confirmBox('Thu hồi mã QR', 'Mọi mã QR đăng nhập của BCH sẽ hết hiệu lực (các em vẫn đăng nhập được bằng mật khẩu; máy đang đăng nhập sẵn vẫn dùng tiếp).', 'Thu hồi', 'red')) return;
+      try { const r = await app.call('admin.qrRevoke', { role: 'YOUTH_COMMAND' }); toast(`Đã thu hồi ${r.revoked} mã QR.`, 'ok'); load(); }
+      catch (e) { toast(e.message, 'err'); }
     }
     function scopeText(c) {
       const parts = [...(c.campus_ids || []).map(campName), ...c.class_ids.map(cname).sort(nat)];
@@ -263,7 +310,9 @@ export async function render(el, app) {
           { label: 'Họ và tên', render: r => { const i = h('input', { type: 'text', value: cur(r).name, style: 'min-width:170px' }); i.addEventListener('input', () => mark(r, { name: i.value.trim() })); return i; } },
           { label: 'Tên đăng nhập', render: r => h('span', {}, r.username || r.email, r.must_change_pw ? h('span', { class: 'badge yellow', style: 'margin-left:6px' }, 'chưa đổi MK') : '', r.status !== 'ACTIVE' ? h('span', { class: 'badge red', style: 'margin-left:6px' }, 'đã khóa') : '') },
           { label: ui.col, render: r => { const t = scopeText(cur(r)); return h('button', { class: 'btn sm' + (t ? '' : ' red'), onclick: () => pick(r) }, t ? '✎ ' + t : '⚠ Chưa phân công'); } },
-          { label: '', render: r => r.username ? h('button', { class: 'btn sm ghost', onclick: () => reset(r) }, '🔑 Đặt lại MK') : '' }
+          { label: '', render: r => h('span', { style: 'white-space:nowrap' },
+            r.username ? h('button', { class: 'btn sm ghost', onclick: () => reset(r) }, '🔑 Đặt lại MK') : '',
+            hasQr() && r.status === 'ACTIVE' ? h('button', { class: 'btn sm ghost', title: qrOn[r.user_id] ? 'Đã có mã QR – bấm để in mã mới (mã cũ hết hiệu lực)' : 'Chưa có mã QR', onclick: () => makeQr(r) }, qrOn[r.user_id] ? '🔳 QR ✓' : '🔳 QR') : '') }
         ], vis, { empty: `Chưa có tài khoản ${ui.who}.` }));
     }
     function pick(r) {
