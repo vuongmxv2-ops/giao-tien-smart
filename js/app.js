@@ -1,6 +1,6 @@
 import { call, callSWR, clearSWR, setToken, hasToken, setAuthLostHandler, isMock, setLocalHooks, LOCAL_SKIP, setTokenPending } from './api.js';
 import * as fb from './fbmode.js';
-import { $, h, toast, loading, errorBox, modal, confirmBox } from './ui.js';
+import { $, h, toast, loading, errorBox, modal, confirmBox, lib } from './ui.js';
 import * as outbox from './queue.js';
 
 const CFG = window.GTS_CONFIG || {};
@@ -167,6 +167,8 @@ function showLogin(message) {
     h('h1', {}, 'GIAO TIẾN SMART'),
     h('div', { class: 'muted' }, 'Hệ thống quản lý nề nếp Liên đội'),
     msg,
+    h('button', { class: 'btn primary block qr-scan-btn', style: 'margin-top:16px', type: 'button', onclick: () => scanQrLogin(msg) }, '📷 Quét mã QR đăng nhập'),
+    h('div', { class: 'or-line small muted' }, 'hoặc'),
     h('p', { class: 'small muted' }, 'Sao đỏ, giáo viên chủ nhiệm: đăng nhập bằng tên đăng nhập và mật khẩu được cấp.'),
     pwForm,
     h('div', { class: 'or-line small muted' }, 'hoặc – đăng nhập bằng tài khoản Google đã được cấp quyền'),
@@ -181,6 +183,52 @@ function showLogin(message) {
   };
   if (window.google?.accounts?.id) init();
   else { let n = 0; const t = setInterval(() => { if (window.google?.accounts?.id) { clearInterval(t); init(); } else if (++n > 50) { clearInterval(t); msg.hidden = false; msg.textContent = 'Không tải được dịch vụ đăng nhập Google. Kiểm tra mạng.'; } }, 200); }
+}
+
+/** Quét mã QR đăng nhập bằng camera ngay trong ứng dụng (dùng được cả khi đã cài lên màn hình chính).
+ *  Ưu tiên BarcodeDetector có sẵn của trình duyệt; không có thì tải jsQR. */
+async function scanQrLogin(msg) {
+  if (!navigator.mediaDevices?.getUserMedia) return toast('Máy này không mở được camera. Hãy dùng ứng dụng camera của điện thoại để quét.', 'warn');
+  const video = h('video', { playsinline: '', muted: '', autoplay: '', style: 'width:100%;border-radius:14px;background:#000;aspect-ratio:1/1;object-fit:cover' });
+  video.muted = true; video.setAttribute('playsinline', '');
+  const note = h('div', { class: 'small muted', style: 'text-align:center;margin-top:8px' }, 'Đưa mã QR vào giữa khung hình');
+  let stream = null, timer = 0, done = false;
+  const stop = () => { done = true; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); };
+  const m = modal({ title: 'Quét mã QR', body: h('div', {}, video, note), actions: [{ label: 'Đóng' }], onClose: stop });
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    if (done) return stop();
+    video.srcObject = stream; await video.play();
+  } catch (e) {
+    m.close();
+    return toast(e && e.name === 'NotAllowedError' ? 'Chưa cho phép dùng camera. Bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép rồi thử lại.' : 'Không mở được camera.', 'err');
+  }
+  let detect;
+  if ('BarcodeDetector' in window) {
+    try { const bd = new window.BarcodeDetector({ formats: ['qr_code'] }); detect = async () => ((await bd.detect(video))[0] || {}).rawValue; } catch (e) { detect = null; }
+  }
+  if (!detect) {
+    try {
+      const jsQR = await lib('jsQR');
+      const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+      detect = async () => {
+        const w = video.videoWidth, hh = video.videoHeight; if (!w) return null;
+        const s = Math.min(1, 640 / Math.max(w, hh)); cv.width = w * s | 0; cv.height = hh * s | 0;
+        cx.drawImage(video, 0, 0, cv.width, cv.height);
+        const r = jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+        return r && r.data;
+      };
+    } catch (e) { m.close(); return toast(e.message, 'err'); }
+  }
+  const tick = async () => {
+    if (done) return;
+    let text = null; try { text = await detect(); } catch (e) { /* khung hình chưa sẵn sàng */ }
+    const key = text && (String(text).match(/[#&?]qr=([0-9a-f]{64})/i) || String(text).match(/^([0-9a-f]{64})$/i) || [])[1];
+    if (key) { if (navigator.vibrate) navigator.vibrate(80); m.close(); doQrLogin(key); return; }
+    if (text) note.textContent = 'Đây không phải mã đăng nhập GIAO TIẾN SMART.';
+    timer = setTimeout(tick, 250);
+  };
+  tick();
 }
 
 /** Đăng nhập thử nghiệm: chỉ có khi chạy mô phỏng trên localhost. */
