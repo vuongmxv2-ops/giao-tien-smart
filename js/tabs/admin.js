@@ -215,14 +215,11 @@ export async function render(el, app) {
     const helpBox = h('div', { class: 'small muted', style: 'margin-bottom:8px' });
     const saveBtn = h('button', { class: 'btn primary', disabled: true, onclick: save }, 'Lưu thay đổi');
     const autoBtn = h('button', { class: 'btn', onclick: auto }, '⚡ Tự phân công chéo theo khối');
-    const qrBtn = h('button', { class: 'btn', onclick: () => makeQr(null) }, '🔳 In mã QR đăng nhập');
-    const qrOffBtn = h('button', { class: 'btn ghost', onclick: revokeQr }, '⛔ Thu hồi tất cả mã QR');
-    let qrOn = {};
     const q = h('input', { type: 'search', placeholder: '🔎 Tìm theo lớp, họ tên, tên đăng nhập' });
     const listBox = h('div');
     q.addEventListener('input', draw);
     const segBtns = Object.keys(ROLE_UI).map(k => { const b = h('button', { type: 'button', onclick: () => switchRole(k) }, ROLE_UI[k].tab); b.dataset.k = k; seg.append(b); return b; });
-    body.append(seg, helpBox, h('div', { class: 'type-tools' }, q, saveBtn, autoBtn, qrBtn, qrOffBtn), listBox);
+    body.append(seg, helpBox, h('div', { class: 'type-tools' }, q, saveBtn, autoBtn), listBox);
     switchRole('RED_STAR');
 
     async function switchRole(k) {
@@ -231,7 +228,6 @@ export async function render(el, app) {
       segBtns.forEach(b => b.classList.toggle('on', b.dataset.k === k));
       helpBox.textContent = ROLE_UI[k].help;
       autoBtn.hidden = k !== 'RED_STAR';
-      qrBtn.hidden = qrOffBtn.hidden = !hasQr();
       load();
     }
     function cur(r) { return dirty.get(r.user_id) || { name: r.name, own_class_id: r.own_class_id, class_ids: r.class_ids, campus_ids: r.campus_ids }; }
@@ -245,50 +241,9 @@ export async function render(el, app) {
       loading(listBox);
       const want = role;
       try {
-        const [data, qs] = await Promise.all([app.call('admin.members', { role: want }), hasQr() ? app.call('admin.qrStatus').catch(() => ({})) : {}]);
-        if (want !== role) return; rows = data; qrOn = qs || {}; dirty.clear(); refreshBtn(); draw();
+        const data = await app.call('admin.members', { role: want });
+        if (want !== role) return; rows = data; dirty.clear(); refreshBtn(); draw();
       } catch (e) { errorBox(listBox, e, load); }
-    }
-    function hasQr() { return role === 'YOUTH_COMMAND' && app.user.role === 'ADMIN'; }
-    async function makeQr(r) {
-      const list = r ? [r] : rows.filter(x => x.status === 'ACTIVE');
-      if (!list.length) return toast('Không có tài khoản nào.', 'warn');
-      const who = r ? `${cur(r).name} (${r.username})` : `tất cả ${list.length} bạn BCH`;
-      if (!await confirmBox('In mã QR đăng nhập', `Tạo mã QR mới cho ${who}. Quét mã là vào thẳng ứng dụng, không cần mật khẩu, nên phát tận tay từng em và dặn không cho người khác chụp. Mã QR cũ (nếu có) sẽ hết hiệu lực.`, 'Tạo và in')) return;
-      const w = window.open('', '_blank');
-      if (!w) return toast('Trình duyệt chặn cửa sổ in. Cho phép cửa sổ bật lên rồi thử lại.', 'warn');
-      w.document.write('<p style="font-family:sans-serif">Đang tạo mã QR…</p>');
-      try {
-        const made = await app.call('admin.qrCreate', { role: 'YOUTH_COMMAND', user_ids: list.map(x => x.user_id) });
-        const QR = await lib('QRCode');
-        const base = location.origin + location.pathname;
-        const cards = [];
-        for (const m of made) {
-          const box = h('div', { style: 'position:fixed;left:-9999px;top:0' }); document.body.append(box);
-          new QR(box, { text: base + '#qr=' + m.key, width: 300, height: 300, correctLevel: QR.CorrectLevel.M });
-          const c = box.querySelector('canvas'); const src = c ? c.toDataURL('image/png') : (box.querySelector('img')?.src || ''); box.remove();
-          const row = rows.find(x => x.user_id === m.user_id);
-          cards.push(`<div class="card"><div class="t">GIAO TIẾN SMART</div><img src="${src}" alt="QR"><div class="n">${esc(m.full_name)}</div>
-            <div class="s">${row && row.own_class_name ? 'Lớp ' + esc(row.own_class_name) + ' · ' : ''}BCH Liên đội${m.username ? ' · ' + esc(m.username) : ''}</div>
-            <div class="g">Mở camera điện thoại, quét mã để vào ứng dụng.<br><b>Mã riêng của em – không cho người khác xem, chụp.</b></div></div>`);
-        }
-        w.document.open();
-        w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Mã QR đăng nhập BCH</title><style>
-          body{font-family:"Times New Roman",serif;margin:8mm}.wrap{display:flex;flex-wrap:wrap;gap:6mm}
-          .card{width:58mm;border:1px dashed #555;padding:4mm;text-align:center;page-break-inside:avoid}
-          .card img{width:42mm;height:42mm}.t{font-weight:bold;font-size:12pt;color:#0d47a1}.n{font-weight:bold;font-size:14pt;margin-top:2mm}
-          .s{font-size:11pt}.g{font-size:9.5pt;margin-top:2mm}@media print{.noprint{display:none}}</style></head>
-          <body><p class="noprint"><button onclick="print()">In mã QR</button> – Cắt theo đường kẻ, phát tận tay từng em.</p><div class="wrap">${cards.join('')}</div></body></html>`);
-        w.document.close();
-        setTimeout(() => w.print(), 400);
-        toast(`Đã tạo ${made.length} mã QR.`, 'ok');
-        load();
-      } catch (e) { w.close(); toast(e.message, 'err'); }
-    }
-    async function revokeQr() {
-      if (!await confirmBox('Thu hồi mã QR', 'Mọi mã QR đăng nhập của BCH sẽ hết hiệu lực (các em vẫn đăng nhập được bằng mật khẩu; máy đang đăng nhập sẵn vẫn dùng tiếp).', 'Thu hồi', 'red')) return;
-      try { const r = await app.call('admin.qrRevoke', { role: 'YOUTH_COMMAND' }); toast(`Đã thu hồi ${r.revoked} mã QR.`, 'ok'); load(); }
-      catch (e) { toast(e.message, 'err'); }
     }
     function scopeText(c) {
       const parts = [...(c.campus_ids || []).map(campName), ...c.class_ids.map(cname).sort(nat)];
@@ -312,8 +267,7 @@ export async function render(el, app) {
           { label: 'Tên đăng nhập', render: r => h('span', {}, r.username || r.email, r.must_change_pw ? h('span', { class: 'badge yellow', style: 'margin-left:6px' }, 'chưa đổi MK') : '', r.status !== 'ACTIVE' ? h('span', { class: 'badge red', style: 'margin-left:6px' }, 'đã khóa') : '') },
           { label: ui.col, render: r => { const t = scopeText(cur(r)); return h('button', { class: 'btn sm' + (t ? '' : ' red'), onclick: () => pick(r) }, t ? '✎ ' + t : '⚠ Chưa phân công'); } },
           { label: '', render: r => h('span', { style: 'white-space:nowrap' },
-            r.username ? h('button', { class: 'btn sm ghost', onclick: () => reset(r) }, '🔑 Đặt lại MK') : '',
-            hasQr() && r.status === 'ACTIVE' ? h('button', { class: 'btn sm ghost', title: qrOn[r.user_id] ? 'Đã có mã QR – bấm để in mã mới (mã cũ hết hiệu lực)' : 'Chưa có mã QR', onclick: () => makeQr(r) }, qrOn[r.user_id] ? '🔳 QR ✓' : '🔳 QR') : '') }
+            r.username ? h('button', { class: 'btn sm ghost', onclick: () => reset(r) }, '🔑 Đặt lại MK') : '') }
         ], vis, { empty: `Chưa có tài khoản ${ui.who}.` }));
     }
     function pick(r) {
@@ -362,17 +316,20 @@ export async function render(el, app) {
     }
   }
 
-  /** Quản lý mã QR đăng nhập: xem ai đang có mã, khóa / mở khóa / thu hồi từng mã hoặc tất cả. */
+  /** Quản lý mã QR đăng nhập (BCH Liên đội): tạo & in, in lại, khóa / mở khóa, thu hồi – từng bạn hoặc tất cả. */
   function qrSection(body) {
-    const ROLE_NAME = { YOUTH_COMMAND: 'BCH Liên đội', RED_STAR: 'Sao đỏ' };
+    const ROLE = 'YOUTH_COMMAND';
     const q = h('input', { type: 'search', placeholder: '🔎 Tìm theo tên, lớp, tên đăng nhập' });
     const summary = h('div', { class: 'small muted', style: 'margin:8px 0' });
     const listBox = h('div');
     let rows = [];
     body.append(
-      h('div', { class: 'notice' }, 'Khóa: mã QR tạm thời không dùng được, máy đang đăng nhập bằng mã đó bị đăng xuất ngay; mở khóa thì dùng lại được, không cần in lại. ',
-        'Thu hồi: xóa hẳn mã, muốn dùng phải tạo và in mã mới (ở mục Sao đỏ, BCH Liên đội, GVCN).'),
+      h('div', { class: 'small muted', style: 'margin-bottom:8px' },
+        'Quét mã là vào thẳng ứng dụng, không cần mật khẩu – phát tận tay từng em. Bấm vào tên bạn để xem lại mã QR. ',
+        'Khóa: tạm chặn (máy đang dùng bị đăng xuất ngay), mở khóa dùng lại thẻ cũ. Thu hồi: xóa hẳn mã.'),
       h('div', { class: 'type-tools' }, q,
+        h('button', { class: 'btn primary', onclick: () => makeQr(rows.filter(r => r.status === 'ACTIVE' && !r.qr), 'các bạn chưa có mã') }, '🔳 Tạo & in mã cho bạn chưa có'),
+        h('button', { class: 'btn', onclick: () => makeQr(rows.filter(r => r.status === 'ACTIVE'), 'TẤT CẢ các bạn BCH (mã cũ hết hiệu lực)') }, '🖨 Tạo lại & in tất cả'),
         h('button', { class: 'btn', onclick: () => setLock(null, true) }, '🔒 Khóa tất cả'),
         h('button', { class: 'btn', onclick: () => setLock(null, false) }, '🔓 Mở khóa tất cả')),
       summary, listBox);
@@ -382,28 +339,98 @@ export async function render(el, app) {
     async function load() {
       loading(listBox);
       try {
-        const [bch, sd, st] = await Promise.all([app.call('admin.members', { role: 'YOUTH_COMMAND' }), app.call('admin.members', { role: 'RED_STAR' }), app.call('admin.qrStatus')]);
-        rows = [...bch, ...sd].filter(r => st[r.user_id]).map(r => ({ ...r, qr: typeof st[r.user_id] === 'object' ? st[r.user_id] : {} }));
+        const [mem, st] = await Promise.all([app.call('admin.members', { role: ROLE }), app.call('admin.qrStatus')]);
+        rows = mem.map(r => ({ ...r, qr: st[r.user_id] ? (typeof st[r.user_id] === 'object' ? st[r.user_id] : {}) : null }));
         draw();
       } catch (e) { errorBox(listBox, e, load); }
     }
     function draw() {
       const words = fold(q.value).trim().split(/\s+/).filter(Boolean);
-      const vis = rows.filter(r => words.every(w => fold(`${r.full_name} ${r.own_class_name} ${r.username} ${ROLE_NAME[r.role]}`).includes(w)));
-      const nLock = rows.filter(r => r.qr.locked).length;
-      summary.textContent = rows.length ? `${rows.length} mã QR · ${rows.length - nLock} đang dùng được · ${nLock} đang khóa` : '';
+      const vis = rows.filter(r => words.every(w => fold(`${r.full_name} ${r.own_class_name} ${r.username}`).includes(w)));
+      const has = rows.filter(r => r.qr), nLock = has.filter(r => r.qr.locked).length, nNo = rows.filter(r => !r.qr && r.status === 'ACTIVE').length;
+      summary.textContent = `${rows.length} bạn BCH · ${has.length - nLock} mã đang dùng được · ${nLock} mã đang khóa · ${nNo} bạn chưa có mã`;
       listBox.replaceChildren(table([
-        { label: 'Họ và tên', render: r => h('b', {}, r.full_name || r.name) },
-        { label: 'Vai trò', render: r => ROLE_NAME[r.role] || r.role },
-        { label: 'Lớp', key: 'own_class_name' },
+        { label: 'Lớp', render: r => h('b', {}, r.own_class_name || '—') },
+        { label: 'Họ và tên', render: r => r.qr ? h('button', { class: 'btn sm ghost', style: 'font-weight:700;text-decoration:underline', title: 'Xem mã QR', onclick: () => showQr(r) }, '🔳 ' + (r.full_name || r.name)) : (r.full_name || r.name) },
         { label: 'Tên đăng nhập', key: 'username' },
-        { label: 'Trạng thái', render: r => r.status !== 'ACTIVE' ? h('span', { class: 'badge' }, 'Tài khoản khóa') : r.qr.locked ? h('span', { class: 'badge red' }, '🔒 Đang khóa') : h('span', { class: 'badge green' }, 'Dùng được') },
-        { label: 'Tạo lúc', render: r => r.qr.created_at ? fmtDateTime(r.qr.created_at) : '—' },
-        { label: 'Quét gần nhất', render: r => r.qr.last_used_at ? fmtDateTime(r.qr.last_used_at) : 'Chưa dùng' },
-        { label: '', render: r => h('span', { style: 'white-space:nowrap' },
-          r.qr.locked ? h('button', { class: 'btn sm', onclick: () => setLock(r, false) }, '🔓 Mở khóa') : h('button', { class: 'btn sm red', onclick: () => setLock(r, true) }, '🔒 Khóa'),
-          ' ', h('button', { class: 'btn sm ghost', onclick: () => revoke(r) }, '🗑 Thu hồi')) }
-      ], vis, { empty: rows.length ? 'Không tìm thấy.' : 'Chưa có mã QR nào. Tạo mã ở mục "Sao đỏ, BCH Liên đội, GVCN" → BCH Liên đội → 🔳 In mã QR đăng nhập.' }));
+        { label: 'Mã QR', render: r => r.status !== 'ACTIVE' ? h('span', { class: 'badge' }, 'Tài khoản khóa')
+          : !r.qr ? h('span', { class: 'badge yellow' }, 'Chưa có mã')
+          : r.qr.locked ? h('span', { class: 'badge red' }, '🔒 Đang khóa') : h('span', { class: 'badge green' }, 'Dùng được') },
+        { label: 'Tạo lúc', render: r => r.qr && r.qr.created_at ? fmtDateTime(r.qr.created_at) : '—' },
+        { label: 'Quét gần nhất', render: r => !r.qr ? '—' : r.qr.last_used_at ? fmtDateTime(r.qr.last_used_at) : 'Chưa dùng' },
+        { label: '', render: r => r.status !== 'ACTIVE' ? '' : h('span', { style: 'white-space:nowrap' },
+          !r.qr ? h('button', { class: 'btn sm primary', onclick: () => makeQr([r]) }, '🔳 Tạo & in') : [
+            h('button', { class: 'btn sm ghost', title: 'Tạo mã mới (thẻ cũ hết hiệu lực)', onclick: () => makeQr([r]) }, '🔄 Cấp mã mới'), ' ',
+            r.qr.locked ? h('button', { class: 'btn sm', onclick: () => setLock(r, false) }, '🔓 Mở khóa') : h('button', { class: 'btn sm red', onclick: () => setLock(r, true) }, '🔒 Khóa'), ' ',
+            h('button', { class: 'btn sm ghost', onclick: () => revoke(r) }, '🗑 Thu hồi')]) }
+      ], vis, { empty: rows.length ? 'Không tìm thấy.' : 'Chưa có tài khoản BCH Liên đội.' }));
+    }
+    async function makeQr(list, label) {
+      if (!list.length) return toast(label ? 'Không có bạn nào ' + label.replace(/^các bạn /, '') + '.' : 'Không có tài khoản nào.', 'warn');
+      const r = list.length === 1 && !label ? list[0] : null;
+      const who = r ? `${r.full_name || r.name}${r.username ? ' (' + r.username + ')' : ''}` : `${list.length} bạn – ${label}`;
+      if (!await confirmBox('Tạo & in mã QR', `Tạo mã QR mới cho ${who}. Phát tận tay từng em, dặn không cho người khác chụp. Mã cũ (nếu có) sẽ hết hiệu lực.`, 'Tạo và in')) return;
+      const w = window.open('', '_blank');
+      if (!w) return toast('Trình duyệt chặn cửa sổ in. Cho phép cửa sổ bật lên rồi thử lại.', 'warn');
+      w.document.write('<p style="font-family:sans-serif">Đang tạo mã QR…</p>');
+      try {
+        const made = await app.call('admin.qrCreate', { role: ROLE, user_ids: list.map(x => x.user_id) });
+        await writeCards(w, made);
+        setTimeout(() => w.print(), 400);
+        toast(`Đã tạo ${made.length} mã QR.`, 'ok');
+        load();
+      } catch (e) { w.close(); toast(e.message, 'err'); }
+    }
+    /** Ảnh QR (data URL) cho một mã. */
+    async function qrImg(key, size = 300) {
+      const QR = await lib('QRCode');
+      const box = h('div', { style: 'position:fixed;left:-9999px;top:0' }); document.body.append(box);
+      new QR(box, { text: location.origin + location.pathname + '#qr=' + key, width: size, height: size, correctLevel: QR.CorrectLevel.M });
+      const c = box.querySelector('canvas'); const src = c ? c.toDataURL('image/png') : (box.querySelector('img')?.src || ''); box.remove();
+      return src;
+    }
+    /** Viết trang thẻ QR để in vào cửa sổ w. items: [{user_id, full_name, username, key}] */
+    async function writeCards(w, items) {
+      const cards = [];
+      for (const m of items) {
+        const src = await qrImg(m.key);
+        const row = rows.find(x => x.user_id === m.user_id);
+        cards.push(`<div class="card"><div class="t">GIAO TIẾN SMART</div><img src="${src}" alt="QR"><div class="n">${esc(m.full_name)}</div>
+          <div class="s">${row && row.own_class_name ? 'Lớp ' + esc(row.own_class_name) + ' · ' : ''}BCH Liên đội${m.username ? ' · ' + esc(m.username) : ''}</div>
+          <div class="g">Mở ứng dụng → "📷 Quét mã QR đăng nhập" (hoặc camera điện thoại) để vào.<br><b>Mã riêng của em – không cho người khác xem, chụp.</b></div></div>`);
+      }
+      w.document.open();
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Mã QR đăng nhập BCH</title><style>
+        body{font-family:"Times New Roman",serif;margin:8mm}.wrap{display:flex;flex-wrap:wrap;gap:6mm}
+        .card{width:58mm;border:1px dashed #555;padding:4mm;text-align:center;page-break-inside:avoid}
+        .card img{width:42mm;height:42mm}.t{font-weight:bold;font-size:12pt;color:#0d47a1}.n{font-weight:bold;font-size:14pt;margin-top:2mm}
+        .s{font-size:11pt}.g{font-size:9.5pt;margin-top:2mm}@media print{.noprint{display:none}}</style></head>
+        <body><p class="noprint"><button onclick="print()">In mã QR</button> – Cắt theo đường kẻ, phát tận tay từng em.</p><div class="wrap">${cards.join('')}</div></body></html>`);
+      w.document.close();
+    }
+    /** Bấm tên → xem mã QR đang dùng của bạn đó (in lại đúng mã, không đổi mã). */
+    async function showQr(r) {
+      const box = h('div', { style: 'text-align:center' });
+      loading(box, 'Đang lấy mã QR…');
+      let data = null;
+      const m = modal({ title: '🔳 Mã QR – ' + (r.full_name || r.name), body: box, actions: [
+        { label: '🖨 In thẻ này', kind: 'primary', onClick: () => {
+          if (!data) return false;
+          const w = window.open('', '_blank');
+          if (!w) { toast('Trình duyệt chặn cửa sổ in. Cho phép cửa sổ bật lên rồi thử lại.', 'warn'); return false; }
+          return writeCards(w, [data]).then(() => { setTimeout(() => w.print(), 400); return false; });
+        } },
+        { label: 'Đóng' }] });
+      try {
+        data = await app.call('admin.qrShow', { user_id: r.user_id });
+        const src = await qrImg(data.key, 360);
+        box.replaceChildren(
+          h('img', { src, alt: 'Mã QR', style: 'width:min(260px,70vw);height:auto;image-rendering:pixelated;border:8px solid #fff;box-shadow:0 0 0 1px #e2e8f0;border-radius:8px' }),
+          h('div', { style: 'font-weight:700;font-size:18px;margin-top:8px' }, data.full_name),
+          h('div', { class: 'muted small' }, [r.own_class_name ? 'Lớp ' + r.own_class_name : '', 'BCH Liên đội', data.username].filter(Boolean).join(' · ')),
+          r.qr && r.qr.locked ? h('div', { class: 'notice red', style: 'margin-top:8px' }, '🔒 Mã này đang bị khóa – quét sẽ không vào được.') : '',
+          h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Cho em quét trực tiếp trên màn hình này, hoặc bấm In thẻ này.'));
+      } catch (e) { box.replaceChildren(h('div', { class: 'notice red' }, e.message), h('button', { class: 'btn', style: 'margin-top:8px', onclick: () => { m.close(); makeQr([r]); } }, '🔄 Cấp mã mới')); }
     }
     async function setLock(r, locked) {
       const who = r ? `${r.full_name || r.name}${r.username ? ' (' + r.username + ')' : ''}` : 'TẤT CẢ mã QR';
@@ -411,7 +438,7 @@ export async function render(el, app) {
         locked ? `Khóa mã QR của ${who}? Máy đang đăng nhập bằng mã này sẽ bị đăng xuất ngay.` : `Mở khóa mã QR của ${who}? Thẻ QR đã in dùng lại được.`,
         locked ? 'Khóa' : 'Mở khóa', locked ? 'red' : 'primary')) return;
       try {
-        const res = await app.call('admin.qrLock', r ? { user_ids: [r.user_id], locked } : { locked });
+        const res = await app.call('admin.qrLock', r ? { user_ids: [r.user_id], locked } : { role: ROLE, locked });
         toast(`${locked ? 'Đã khóa' : 'Đã mở khóa'} ${res.changed} mã QR.`, 'ok'); load();
       } catch (e) { toast(e.message, 'err'); }
     }
