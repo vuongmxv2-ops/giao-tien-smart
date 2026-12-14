@@ -339,8 +339,9 @@ export async function render(el, app) {
     async function load() {
       loading(listBox);
       try {
-        const [mem, st] = await Promise.all([app.call('admin.members', { role: ROLE }), app.call('admin.qrStatus')]);
-        rows = mem.map(r => ({ ...r, qr: st[r.user_id] ? (typeof st[r.user_id] === 'object' ? st[r.user_id] : {}) : null }));
+        const [mem, st, keys] = await Promise.all([app.call('admin.members', { role: ROLE }), app.call('admin.qrStatus'),
+          app.call('admin.qrShow', { all: true }).catch(() => ({}))]);
+        rows = mem.map(r => ({ ...r, qr: st[r.user_id] ? (typeof st[r.user_id] === 'object' ? st[r.user_id] : {}) : null, key: (keys || {})[r.user_id] || '' }));
         draw();
       } catch (e) { errorBox(listBox, e, load); }
     }
@@ -351,7 +352,13 @@ export async function render(el, app) {
       summary.textContent = `${rows.length} bạn BCH · ${has.length - nLock} mã đang dùng được · ${nLock} mã đang khóa · ${nNo} bạn chưa có mã`;
       listBox.replaceChildren(table([
         { label: 'Lớp', render: r => h('b', {}, r.own_class_name || '—') },
-        { label: 'Họ và tên', render: r => r.qr ? h('button', { class: 'btn sm ghost', style: 'font-weight:700;text-decoration:underline', title: 'Xem mã QR', onclick: () => showQr(r) }, '🔳 ' + (r.full_name || r.name)) : (r.full_name || r.name) },
+        { label: 'Họ và tên', render: r => {
+          if (!r.qr) return r.full_name || r.name;
+          const thumb = h('img', { alt: 'Mã QR', title: 'Bấm để xem to', style: 'width:64px;height:64px;flex:none;border:1px solid #e2e8f0;border-radius:6px;background:#fff;cursor:pointer;image-rendering:pixelated' + (r.qr.locked ? ';opacity:.35' : ''), onclick: () => showQr(r) });
+          if (r.key) qrImg(r.key, 160).then(src => { thumb.src = src; }); else { thumb.alt = ''; thumb.hidden = true; }
+          return h('span', { style: 'display:flex;align-items:center;gap:8px;min-width:220px' }, thumb,
+            h('button', { class: 'btn sm ghost', style: 'font-weight:700;text-decoration:underline;text-align:left', title: 'Xem mã QR', onclick: () => showQr(r) }, (r.key ? '' : '🔳 ') + (r.full_name || r.name)));
+        } },
         { label: 'Tên đăng nhập', key: 'username' },
         { label: 'Mã QR', render: r => r.status !== 'ACTIVE' ? h('span', { class: 'badge' }, 'Tài khoản khóa')
           : !r.qr ? h('span', { class: 'badge yellow' }, 'Chưa có mã')
@@ -382,7 +389,13 @@ export async function render(el, app) {
       } catch (e) { w.close(); toast(e.message, 'err'); }
     }
     /** Ảnh QR (data URL) cho một mã. */
-    async function qrImg(key, size = 300) {
+    const imgCache = new Map();
+    function qrImg(key, size = 300) {
+      const ck = size + ':' + key;
+      if (!imgCache.has(ck)) imgCache.set(ck, makeImg(key, size));
+      return imgCache.get(ck);
+    }
+    async function makeImg(key, size) {
       const QR = await lib('QRCode');
       const box = h('div', { style: 'position:fixed;left:-9999px;top:0' }); document.body.append(box);
       new QR(box, { text: location.origin + location.pathname + '#qr=' + key, width: size, height: size, correctLevel: QR.CorrectLevel.M });
