@@ -111,6 +111,8 @@ async function start() {
     // Có phiên bản giao diện mới: mời tải lại (không tự tải lại để không mất dữ liệu đang nhập)
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) showUpdateBar(); });
   }
+  window.onhashchange = () => qrFromHash();
+  if (qrFromHash()) return;
   if (!hasToken()) return showLogin();
   const cached = loadBoot();
   if (cached) {
@@ -217,6 +219,27 @@ async function doLogin(idToken, msg) {
   } catch (e) { msg.className = 'notice red'; msg.textContent = e.message; }
 }
 
+/** Đăng nhập nhanh bằng mã QR: địa chỉ dạng …/#qr=<mã 64 ký tự>. Có mã → xóa khỏi thanh địa chỉ rồi đăng nhập, trả true. */
+function qrFromHash() {
+  const qr = (location.hash.match(/[#&]qr=([0-9a-f]{64})/i) || [])[1];
+  if (!qr) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  doQrLogin(qr);
+  return true;
+}
+
+async function doQrLogin(key) {
+  const msg = h('div', { class: 'notice' });
+  root.replaceChildren(h('div', { class: 'login' }, h('div', { class: 'card' },
+    h('img', { src: 'icons/icon.svg', width: 72, height: 72, alt: '' }), h('h1', {}, 'GIAO TIẾN SMART'), msg)));
+  setToken(''); clearBoot();
+  try {
+    await login('auth.qrLogin', { key }, {}, msg);
+    renderShell();
+    toast('Xin chào ' + app.user.full_name, 'ok');
+  } catch (e) { showLogin(e.message); }
+}
+
 async function doPasswordLogin(username, password, msg) {
   if (!username.trim() || !password) { msg.hidden = false; msg.className = 'notice red'; msg.textContent = 'Nhập tên đăng nhập và mật khẩu.'; return; }
   try {
@@ -299,7 +322,7 @@ function renderShell() {
     vis('bang-diem') ? navBtn('bang-diem', '📊', 'Thi đua') : '',
     h('button', { onclick: openMenu }, h('span', { class: 'ic' }, '☰'), 'Menu'));
   root.replaceChildren(top, h('div', { class: 'layout' }, side, main), bottom);
-  window.onhashchange = render;
+  window.onhashchange = () => { if (!qrFromHash()) render(); };
   if (!location.hash) location.hash = '#/' + (app.visibleTabs()[0]?.id || 'tong-quan');
   render();
   prefetchTabs();
