@@ -116,7 +116,7 @@ public class MainActivity extends ComponentActivity {
         status.setTextColor(0xff374151);
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, dp(22), 0, dp(10));
-        status.setText("Ảnh lưu ở: Ảnh › SCANMXV\nPDF lưu ở: Tải xuống › SCANMXV");
+        status.setText("Ứng dụng được phát triển bởi MXV");
         box.addView(status);
 
         view = new Button(this);
