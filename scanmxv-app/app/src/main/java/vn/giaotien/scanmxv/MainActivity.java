@@ -48,7 +48,6 @@ public class MainActivity extends ComponentActivity {
     private static final int GREEN = 0xff16a34a;
     private ActivityResultLauncher<IntentSenderRequest> scanner;
     private ActivityResultLauncher<String> perm;
-    private EditText name;
     private TextView status;
     private Button view;
     private Uri last;
@@ -100,18 +99,6 @@ public class MainActivity extends ComponentActivity {
         sub.setPadding(0, dp(4), 0, dp(28));
         box.addView(sub);
 
-        name = new EditText(this);
-        name.setHint("Tên tập (vd: 6A4) – có thể bỏ trống");
-        name.setText(prefs().getString("ten", ""));
-        name.setSingleLine(true);
-        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
-        name.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        name.setTextSize(18);
-        name.setGravity(Gravity.CENTER);
-        name.setPadding(dp(14), dp(12), dp(14), dp(12));
-        name.setBackground(round(Color.WHITE, 0xffd1d5db));
-        box.addView(name, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
         Button scan = new Button(this);
         scan.setText("Quét");
         scan.setAllCaps(false);
@@ -152,7 +139,6 @@ public class MainActivity extends ComponentActivity {
     private void toast(String s) { runOnUiThread(() -> Toast.makeText(this, s, Toast.LENGTH_LONG).show()); }
 
     private void start() {
-        prefs().edit().putString("ten", name.getText().toString().trim()).apply();
         if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             perm.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
             return;
@@ -176,13 +162,12 @@ public class MainActivity extends ComponentActivity {
         return c.length() > 40 ? c.substring(0, 40) : c;
     }
 
-    /** Ghi các trang vào Ảnh › SCANMXV › <tên tập hoặc ngày>, và bản PDF vào Tải xuống › SCANMXV. */
+    /** Ghi các trang vào Ảnh › SCANMXV › <ngày quét>, và bản PDF vào Tải xuống › SCANMXV. */
     private void save(GmsDocumentScanningResult res) {
         if (res == null) return;
-        String ten = clean(prefs().getString("ten", ""));
         Date now = new Date();
-        String folder = ten.isEmpty() ? new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now) : ten;
-        String stamp = (ten.isEmpty() ? "Trang" : ten) + "_" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now);
+        String folder = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now);
+        String stamp = "Trang_" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now);
         status.setText("Đang lưu…");
         new Thread(() -> {
             int ok = 0, n = 0;
