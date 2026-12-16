@@ -96,8 +96,16 @@ public class MainActivity extends ComponentActivity {
         sub.setTextSize(15);
         sub.setTextColor(0xff6b7280);
         sub.setGravity(Gravity.CENTER);
-        sub.setPadding(0, dp(4), 0, dp(28));
+        sub.setPadding(0, dp(4), 0, 0);
         box.addView(sub);
+
+        TextView tip = new TextView(this);
+        tip.setText("Lau sạch camera để được ảnh tốt nhất.");
+        tip.setTextSize(14);
+        tip.setTextColor(0xffb45309);
+        tip.setGravity(Gravity.CENTER);
+        tip.setPadding(0, dp(6), 0, dp(10));
+        box.addView(tip);
 
         Button scan = new Button(this);
         scan.setText("Quét");
