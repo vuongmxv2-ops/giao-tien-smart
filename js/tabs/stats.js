@@ -1,4 +1,4 @@
-import { h, options, field, toast, loading, errorBox, table, fmtDate, fmtDateTime, signed, modal, lib, download, devNote } from '../ui.js';
+import { h, options, field, toast, loading, errorBox, table, fmtDate, fmtDateTime, signed, modal, lib, download, devNote, fold } from '../ui.js';
 import { chart } from '../charts.js';
 
 /** TAB 9 – THỐNG KÊ – BÁO CÁO AI */
@@ -40,7 +40,7 @@ export async function render(el, app) {
     } catch (e) { errorBox(out, e, comment); }
   }
 
-  let seq = 0;
+  let seq = 0, stQuery = '';
   async function load() {
     const my = ++seq;
     loading(body);
@@ -92,12 +92,27 @@ export async function render(el, app) {
       const scope = `Từ ${fmtDate(range.from)} đến ${fmtDate(range.to)}` + (fCampus.value ? ' · ' + app.campusName(fCampus.value) : ' · Toàn trường') + (fGrade.value ? ' · Khối ' + fGrade.value : '');
       const cols = [{ label: 'STT', render: (r, k) => k + 1, num: true }, { label: 'Họ và tên', key: 'name' }, { label: 'Lớp', key: 'cls' }, { label: 'Số lần', key: 'n', num: true },
         { label: 'Tổng điểm', render: r => signed(r.pts), num: true }, { label: 'Nội dung', key: 'what' }, { label: 'Lần gần nhất', render: r => fmtDate(r.last) }];
-      const card = (title, rows, empty) => h('div', { class: 'card' }, h('h2', {}, `${title} (${rows.length})`), table(cols, rows, { empty, onRow: detail }));
+      const card = (title, rows, all, empty) => h('div', { class: 'card' }, h('h2', {}, `${title} (${rows.length === all.length ? rows.length : rows.length + '/' + all.length})`), table(cols, rows, { empty, onRow: detail }));
+      // Tra cứu học sinh: gõ tên (có dấu hoặc không dấu) hoặc lớp; lọc ngay cả hai bảng
+      const q = h('input', { type: 'search', placeholder: '🔍 Tra cứu học sinh: gõ tên hoặc lớp (không dấu cũng được)…', value: stQuery, 'aria-label': 'Tra cứu học sinh', style: 'flex:1 1 280px;min-width:220px' });
+      const found = h('span', { class: 'small muted' });
+      const lists = h('div');
+      const show = () => {
+        stQuery = q.value; const t = fold(q.value.trim()).split(/\s+/).filter(Boolean);
+        const hit = s => { const txt = fold(s.name + ' ' + s.cls); return t.every(w => txt.includes(w)); };
+        const b2 = t.length ? bad.filter(hit) : bad, g2 = t.length ? good.filter(hit) : good;
+        found.textContent = t.length ? `Tìm thấy ${new Set([...b2, ...g2].map(s => s.items[0].student_id)).size} học sinh` : '';
+        lists.replaceChildren(
+          card('⚠️ Học sinh vi phạm', b2, bad, t.length ? 'Không có học sinh vi phạm khớp với từ tìm.' : 'Không có học sinh vi phạm trong khoảng này.'),
+          card('🌟 Học sinh được tuyên dương', g2, good, t.length ? 'Không có học sinh được tuyên dương khớp với từ tìm.' : 'Không có học sinh được tuyên dương trong khoảng này.'));
+      };
+      q.addEventListener('input', show);
       box.replaceChildren(
         h('div', { class: 'actions', style: 'margin:4px 0 8px' }, h('span', { class: 'small muted' }, scope + '. Chỉ tính bản ghi đã duyệt có ghi tên học sinh' + (noName ? ` (${noName} bản ghi tập thể / không ghi tên không tính)` : '') + '. Bấm vào một dòng để xem chi tiết.'),
           h('button', { class: 'btn sm green', onclick: () => excel(bad, good, scope) }, '⬇ Xuất Excel')),
-        card('⚠️ Học sinh vi phạm', bad, 'Không có học sinh vi phạm trong khoảng này.'),
-        card('🌟 Học sinh được tuyên dương', good, 'Không có học sinh được tuyên dương trong khoảng này.'));
+        h('div', { class: 'actions', style: 'margin:0 0 10px;align-items:center' }, q, found),
+        lists);
+      show();
     } catch (e) { if (my === seq) errorBox(box, e, () => students(box, range, my)); }
   }
 
