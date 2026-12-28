@@ -66,7 +66,7 @@ export async function render(el, app) {
     groupSel.addEventListener('change', drawList);
     body.append(h('div', { class: 'type-tools' }, search, h('button', { class: 'btn sm primary', onclick: () => editType() }, '＋ Thêm loại lỗi')),
       h('div', { class: 'type-tools' }, seg, groupSel), listBox,
-      h('div', { class: 'small muted' }, 'Bấm vào một dòng để sửa tên, đổi điểm cộng/trừ hoặc ngừng dùng. Đổi điểm tạo phiên bản quy định mới từ ngày hiệu lực; các bản ghi đã duyệt giữ nguyên điểm cũ.'));
+      h('div', { class: 'small muted' }, 'Bấm vào một dòng để sửa tên, đổi điểm cộng/trừ hoặc xóa. Đổi điểm tạo phiên bản quy định mới từ ngày hiệu lực; các bản ghi đã duyệt giữ nguyên điểm cũ.'));
     function drawList() {
       const types = app.boot.types;
       const groups = [...new Set(types.map(t => t.group_name).filter(Boolean))];
@@ -100,7 +100,7 @@ export async function render(el, app) {
       modal({ title: isNew ? 'Thêm loại lỗi / nội dung tuyên dương' : 'Sửa: ' + t.name, body: h('div', {},
         field('Mã', code), field('Tên', name), h('div', { class: 'grid c2' }, field('Loại', kind), field('Số điểm (không dấu; dấu theo loại)', pts)), fromBox,
         field('Nhóm', group, 'Ví dụ: Cá nhân – nhẹ, Tập thể – nhẹ, Cộng – nề nếp'), groupList, field('Trạng thái', status), field('Căn cứ / ghi chú đổi điểm', reason)),
-        actions: [{ label: 'Hủy' }, { label: 'Lưu', kind: 'primary', onClick: async () => {
+        actions: [...(isNew ? [] : [{ label: '🗑 Xóa', kind: 'red', onClick: () => removeType(t) }]), { label: 'Hủy' }, { label: 'Lưu', kind: 'primary', onClick: async () => {
           if (!name.value.trim()) { toast('Nhập tên.', 'err'); return false; }
           if (pts.value !== '' && (isNaN(Number(pts.value)) || Number(pts.value) < 0)) { toast('Số điểm phải là số không âm.', 'err'); return false; }
           const saved = await app.call('type.save', { type_id: t.type_id, code: code.value, name: name.value.trim(), kind: kind.value, group_name: group.value.trim(),
@@ -112,6 +112,13 @@ export async function render(el, app) {
           await app.reloadBoot(); drawList();
           toast(status.value === 'INACTIVE' ? 'Đã ngừng dùng loại này' : 'Đã lưu', 'ok');
         } }] });
+    }
+    /** Xóa khỏi danh mục = chuyển INACTIVE: bản ghi, điểm và báo cáo các tuần cũ vẫn tra được loại này. */
+    async function removeType(t) {
+      if (!await confirmBox('Xóa: ' + t.name, 'Loại này sẽ không còn trong danh mục và không chọn được khi ghi nhận nữa. Các bản ghi và điểm đã có vẫn giữ nguyên.', 'Xóa', 'red')) return false;
+      await app.call('type.save', { type_id: t.type_id, name: t.name, kind: t.kind, status: 'INACTIVE' });
+      await app.reloadBoot(); drawList();
+      toast('Đã xóa: ' + t.name, 'ok');
     }
     drawList();
   }
