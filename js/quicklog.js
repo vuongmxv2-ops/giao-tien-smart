@@ -40,7 +40,7 @@ const RULES = [
   [/\b(bo tap trung|bo xep hang)\b/, 'BO_XEP_HANG'],
   [/\b(khong|ko|k) tap trung\b/, 'BO_XEP_HANG', false],
   [/\b(khong|ko|k|chua) nghiem tuc\b/, 'MAT_TRAT_TU_HANG', false],
-  [/\b(danh nhau|bat nat)\b/, 'DANH_NHAU'],
+  [/\b(danh nhau|danh ban|bat nat)\b/, 'DANH_NHAU'],
   [/\b(dua nghich|no nghich|chay nhay)\b/, 'NO_NGHICH'],
   [/\bdien thoai\b/, 'DIEN_THOAI'],
   [/\bleo (cay|treo)\b/, 'LEO_CAY'],
@@ -51,7 +51,7 @@ const RULES = [
   [/\bve sinh\b/, 'VE_SINH', false]
 ];
 
-const COLLECTIVE = new Set(['XEP_HANG', 'TRUY_BAI', 'VE_SINH', 'MAT_TRAT_TU_TU_QUAN', 'BAN_GHE', 'DO_RAC_LOP', 'TAT_DIEN_LOP', 'KHOA_CUA']);
+export const COLLECTIVE = new Set(['XEP_HANG', 'TRUY_BAI', 'VE_SINH', 'MAT_TRAT_TU_TU_QUAN', 'BAN_GHE', 'DO_RAC_LOP', 'TAT_DIEN_LOP', 'KHOA_CUA']);
 
 /* Từ mở đầu phần lỗi (giữ dấu, viết thường) – dùng để cắt "Tên + lỗi". */
 const START = new Set(['không', 'ko', 'k', 'kh', 'thiếu', 'mất', 'tháo', 'đi', 'đeo', 'mặc', 'xuống', 'trốn', 'tự', 'tập', 'ăn', 'chửi', 'đánh', 'nói',
@@ -94,7 +94,7 @@ function findDate(line, year) {
 }
 
 /** Các lỗi trong một đoạn chữ, theo thứ tự xuất hiện: [{code, sure, pos}]. */
-function violationsIn(text) {
+export function violationsIn(text) {
   const f = ' ' + fold(text).replace(/[°º]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ') + ' ';
   const out = [];
   for (const [re, code, sure] of RULES) {
@@ -105,10 +105,10 @@ function violationsIn(text) {
   const res = out.length > 1 ? out.filter(o => !(o.code === 'GIUA_GIO' && !o.sure)) : out;
   return res.sort((a, b) => a.pos - b.pos);
 }
-const looksViolation = t => violationsIn(t).length > 0;
+export const looksViolation = t => violationsIn(t).length > 0;
 
 /** Tách "Tên + lỗi" theo từ mở đầu phần lỗi. Trả về {name, viol}. */
-function splitNameViol(item) {
+export function splitNameViol(item) {
   const toks = item.trim().split(/\s+/).filter(Boolean);
   for (let i = 0; i < toks.length; i++) {
     const w = toks[i].toLowerCase().replace(/[°º.,:;]+$/g, '').replace(/[°º]/g, '');
@@ -190,9 +190,12 @@ export function parseLogbook(text, opts) {
   return out;
 }
 
+/* Âm hay nghe lẫn: tr–ch, s–x, d–gi–r, l–n, y–i. Chỉ dùng khi đọc bằng giọng nói mà khớp thường không ra. */
+const sound = t => t.replace(/y/g, 'i').replace(/^tr/, 'ch').replace(/^s/, 'x').replace(/^(gi|r)(?=[aeiou])/, 'd').replace(/^l/, 'n');
+
 /** Khớp tên viết trong sổ với danh sách học sinh lớp. students: [{value,label}] → {value, candidates, exact} */
-export function matchStudent(name, students) {
-  const toks = s => fold(s).replace(/\(\d+\)$/, '').replace(/[^a-z0-9. ]+/g, ' ').replace(/\./g, '. ').split(/\s+/).filter(Boolean);
+export function matchStudent(name, students, bySound = false) {
+  const toks = s => fold(s).replace(/\(\d+\)$/, '').replace(/[^a-z0-9. ]+/g, ' ').replace(/\./g, '. ').split(/\s+/).filter(Boolean).map(t => bySound ? sound(t) : t);
   const expand = t => ({ ng: 'nguyen', ngu: 'nguyen', tr: 'tran', ph: 'pham', hg: 'hoang' }[t] || t);
   const q = toks(name).map(expand);
   if (!q.length) return { value: '', candidates: [] };
