@@ -20,7 +20,7 @@ const LOCAL = new Set(LOCAL_LIST);
 /** Giai đoạn thử: mọi kết quả tại chỗ được so ngầm với máy chủ cũ; lệch → tắt thao tác đó trên máy này. */
 const VERIFY = true;
 /** Thao tác chỉ đọc (gọi máy chủ cũ cũng không làm dữ liệu đổi). Mọi thao tác khác coi là GHI. */
-const READS = new Set([...LOCAL, 'auth.me', 'evidence.get', 'evidence.getMany', 'score.check', 'student.search', 'student.history', 'duty.stats',
+const READS = new Set([...LOCAL, 'auth.me', 'evidence.get', 'evidence.getMany', 'score.check', 'student.search', 'student.history', 'duty.stats', 'logbook.read',
   'export.weekData', 'export.classReport', 'export.template', 'export.list', 'export.download', 'export.violations',
   'admin.users', 'admin.staff', 'admin.redStars', 'admin.members', 'admin.settings', 'admin.audit', 'backup.list']);
 const st = { enabled: false, fs: null, auth: null, db: null, user: null, member: null, engine: null, ready: null,
