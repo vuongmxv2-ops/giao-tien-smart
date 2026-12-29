@@ -26,6 +26,9 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
 
   const pick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const cam = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+  const camAI = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+  const hasAI = !praise && !!b.settings.ai_logbook;
+  const aiInfo = h('div', { class: 'small' });
   const thumbs = h('div', { class: 'thumbs' });
   const photoBar = h('div', { class: 'small', style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px' });
   const fCampus = h('select', {}, options(campuses, { value: 'campus_id', label: 'name' }));
@@ -61,6 +64,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     photoBar.append(h('span', { class: 'muted' }, carrier ? `${photos.length} ảnh trang sổ đã gửi`
       : `${photos.length} ảnh trang sổ · bấm vào ảnh để xem lớn, bấm ✕ để bỏ ảnh chụp nhầm/trùng`));
     if (carrier) return;
+    if (hasAI && photos.some(p => !p.aiRead)) photoBar.append(h('button', { class: 'btn sm primary', type: 'button', disabled: aiBusy, onclick: readByAI }, '🤖 AI đọc ảnh'));
     if (photos.length > 1) photoBar.append(h('button', { class: 'btn sm ghost', type: 'button', onclick: async () => {
       if (!await confirmBox('Bỏ tất cả ảnh?', `Bỏ cả ${photos.length} ảnh trang sổ để chụp lại từ đầu?`, 'Bỏ tất cả', 'red')) return;
       [...photos].forEach(p => removePhoto(p, true)); toast('Đã bỏ tất cả ảnh.', 'info');
@@ -87,6 +91,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
   }
   pick.addEventListener('change', () => takeFiles(pick));
   cam.addEventListener('change', () => takeFiles(cam));
+  camAI.addEventListener('change', async () => { await takeFiles(camAI); if (photos.some(p => !p.aiRead)) readByAI(); });
 
   const typeItems = () => b.types.filter(t => !praise || t.kind === 'CONG').map(t => ({ value: t.type_id, label: `${t.kind === 'CONG' ? '🌟 ' : ''}${t.name}${t.points != null ? ' (' + signed(t.points) + ')' : ''}`, sub: t.group_name || '' }));
   const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -111,7 +116,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     ln.student = searchSelect(praise ? { placeholder: 'Học sinh (bỏ trống nếu tập thể lớp)', emptyLabel: '— Tập thể lớp —' }
       : { placeholder: 'Học sinh (bỏ trống nếu lỗi tập thể)', emptyLabel: '— Lỗi tập thể / không xác định —' });
     ln.note = h('input', { type: 'text', placeholder: praise ? 'Ghi chú (ví dụ: Văn nghệ 20/11 – Giải nhất)' : 'Ghi chú (ví dụ: dòng 5 trong sổ)', value: preset.note || '' });
-    ln.badge = h('span', { class: preset.warn?.length ? 'badge yellow' : 'badge' }, preset.warn?.length ? '⚠ Kiểm tra' : preset.typeId ? 'Đã điền sẵn' : 'Dòng mới');
+    ln.badge = h('span', { class: preset.warn?.length ? 'badge yellow' : 'badge' }, preset.warn?.length ? '⚠ Kiểm tra' : preset.ai ? '🤖 Đối chiếu ảnh' : preset.typeId ? 'Đã điền sẵn' : 'Dòng mới');
     ln.warnEl = h('div', { class: 'small', style: 'color:#92400e', hidden: !preset.warn?.length }, preset.warn?.length ? '⚠ ' + preset.warn.join(' · ') : '');
     if (preset.typeId) ln.type.value = preset.typeId;
     ln.cls.addEventListener('change', async () => { ln.student.setItems(await studentsOf(ln.cls.value)); });
@@ -148,15 +153,22 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
   async function quickParse() {
     const txt = quickText.value.trim();
     if (!txt) return toast('Chưa có nội dung để tách.', 'warn');
+    await addFromText(txt);
+  }
+
+  /** Tách văn bản thành các dòng nhập. unsure: số thứ tự các dòng chữ AI đọc chưa chắc; ai: chữ do AI chép từ ảnh. Trả về số bản ghi. */
+  async function addFromText(txt, { ai = false, unsure = new Set() } = {}) {
     const cls = recordable.filter(c => c.campus_id === fCampus.value);
     const defCls = cls.length === 1 ? cls[0].class_id : (lines.find(l => l.cls.value)?.cls.value || '');
     const recs = parseLogbook(txt, { classes: recordable, defaultClassId: defCls, defaultDate: fDate.value, year: +todayKey.slice(0, 4) });
-    if (!recs.length) return toast('Không tách được dòng nào. Mỗi ý viết trên một dòng: tên học sinh + lỗi.', 'warn', 6000);
-    quickInfo.replaceChildren(h('span', { class: 'spinner sm' }), ' Đang đối chiếu tên học sinh…');
+    if (!recs.length) { toast(ai ? 'AI đọc được chữ nhưng không thấy lỗi nào trong trang sổ.' : 'Không tách được dòng nào. Mỗi ý viết trên một dòng: tên học sinh + lỗi.', 'warn', 6000); return 0; }
+    const info = ai ? aiInfo : quickInfo;
+    info.replaceChildren(h('span', { class: 'spinner sm' }), ' Đang đối chiếu tên học sinh…');
     lines.filter(isBlank).forEach(l => { lines = lines.filter(x => x !== l); l.el.remove(); });
     let warnCount = 0;
     for (const r of recs) {
       const warn = [...r.warn];
+      if (unsure.has(r.line)) warn.unshift('AI đọc chưa chắc – xem lại ảnh');
       const classId = r.classId || defCls;
       if (!classId) warn.push('Chọn lớp');
       if (r.date && (r.date > todayKey || r.date < minKey)) warn.push('Ngày ' + r.date.split('-').reverse().join('/') + ' ngoài thời gian được nhập');
@@ -170,13 +182,37 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
       if (r.code && !t) warn.push('Danh mục chưa có lỗi này – chọn lỗi');
       const uniq = [...new Set(warn)];
       if (uniq.length) warnCount++;
-      addLine(null, { classId, date: r.dateInvalid ? '' : r.date, time: r.time, typeId: t?.type_id || '', studentId,
+      addLine(null, { classId, date: r.dateInvalid ? '' : r.date, time: r.time, typeId: t?.type_id || '', studentId, ai,
         note: `Sổ dòng ${r.line}: ${r.raw}`.slice(0, 180), warn: uniq });
     }
-    quickText.value = '';
-    quickInfo.replaceChildren(h('div', { class: warnCount ? 'notice yellow' : 'notice green' },
-      `Đã tách ${recs.length} bản ghi` + (warnCount ? `, ${warnCount} dòng tô vàng cần kiểm tra/chọn lại.` : ', tất cả đã điền đủ.') + ' Xem lại bên dưới rồi bấm GỬI TẤT CẢ.'));
+    if (!ai) quickText.value = '';
+    info.replaceChildren(h('div', { class: warnCount ? 'notice yellow' : 'notice green' },
+      (ai ? '🤖 AI đọc được ' : 'Đã tách ') + `${recs.length} bản ghi` + (warnCount ? `, ${warnCount} dòng tô vàng cần kiểm tra/chọn lại.` : ', tất cả đã điền đủ.') + (ai ? ' Đối chiếu từng dòng với ảnh rồi mới gửi.' : ' Xem lại bên dưới rồi bấm GỬI TẤT CẢ.')));
     list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return recs.length;
+  }
+
+  /* ---------- CAMERA AI: ảnh trang sổ → chữ → tách dòng như nhập nhanh. AI chỉ chép chữ, không tự gửi. ---------- */
+  let aiBusy = false;
+  async function readByAI() {
+    if (aiBusy || busy || carrier) return;
+    const todo = photos.filter(p => !p.aiRead);
+    if (!todo.length) return toast('AI đã đọc hết các ảnh.', 'info');
+    aiBusy = true; sendBtn.disabled = true; refreshPhotos();
+    try {
+      for (const [i, img] of todo.entries()) {
+        aiInfo.replaceChildren(h('div', { class: 'notice' }, h('span', { class: 'spinner sm' }), todo.length > 1 ? ` AI đang đọc ảnh ${i + 1}/${todo.length}…` : ' AI đang đọc trang sổ…'));
+        const useBlob = /^image\/(jpeg|png|webp)$/.test(img.mime) ? img.blob : img.preview;
+        if (!useBlob) throw new Error('Điện thoại không chuyển được ảnh này cho AI. Nhập tay hoặc chụp lại.');
+        const r = await app.call('logbook.read', { mime_type: useBlob === img.blob ? img.mime : 'image/jpeg', base64: await blobToB64(useBlob) }, { timeout: 120000 });
+        img.aiRead = true;
+        if (!photos.includes(img)) continue; // ảnh bị bỏ trong lúc AI đọc
+        const n = await addFromText(r.lines.map(l => l.text).join('\n'), { ai: true, unsure: new Set(r.lines.map((l, k) => l.unsure ? k + 1 : 0).filter(Boolean)) });
+        if (!n) aiInfo.replaceChildren(h('div', { class: 'notice yellow' }, 'Không thấy lỗi nào trong trang sổ. Kiểm tra lại ảnh hoặc nhập tay.'));
+      }
+    } catch (e) {
+      aiInfo.replaceChildren(h('div', { class: 'notice red' }, '✖ ' + e.message));
+    } finally { aiBusy = false; sendBtn.disabled = false; refreshPhotos(); }
   }
 
   /* ---------- MỘT LỖI – NHIỀU HỌC SINH ---------- */
@@ -309,7 +345,8 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     h('div', { class: 'grid c2' },
       h('button', { class: 'btn btn-hero logbook', type: 'button', style: 'min-height:80px', onclick: () => cam.click() }, h('span', { class: 'ic' }, '📒'), 'CHỤP TRANG SỔ'),
       h('button', { class: 'btn', type: 'button', style: 'min-height:80px', onclick: () => pick.click() }, '🖼️ Chọn ảnh trang sổ từ thư viện')),
-    cam, pick, h('div', { style: 'margin:10px 0' }, thumbs, photoBar),
+    hasAI ? h('button', { class: 'btn primary block', type: 'button', style: 'min-height:56px;font-size:17px;margin-top:8px', onclick: () => { if (carrier) return toast('Bấm Nhập trang sổ mới trước.', 'warn'); camAI.click(); } }, '🤖 CAMERA AI: CHỤP VÀ ĐỌC SỔ') : '',
+    cam, pick, camAI, h('div', { style: 'margin:10px 0' }, thumbs, photoBar, aiInfo),
     h('div', { class: 'grid c2' }, field('Cơ sở', fCampus), field('Ngày trực (theo sổ)', fDate, 'Được nhập lại các ngày trong tuần đó (thứ Sáu, thứ Bảy, Chủ nhật vẫn nhập bù được cho tuần trước).')),
     h('details', { class: 'acc', style: 'margin:6px 0 12px' }, h('summary', {}, '✍️ Nhập nhanh: gõ hoặc nói theo sổ, ứng dụng tự tách dòng'),
       h('div', { style: 'padding-top:8px' },
@@ -392,6 +429,6 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
 
   function reset() {
     photos.forEach(p => p.url && URL.revokeObjectURL(p.url));
-    photos = []; carrier = null; thumbs.replaceChildren(); photoBar.replaceChildren(); list.replaceChildren(); lines = []; status.replaceChildren(); addLine();
+    photos = []; carrier = null; thumbs.replaceChildren(); photoBar.replaceChildren(); aiInfo.replaceChildren(); list.replaceChildren(); lines = []; status.replaceChildren(); addLine();
   }
 }

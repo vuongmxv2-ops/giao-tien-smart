@@ -530,7 +530,7 @@ export async function render(el, app) {
   function aiSection(body) {
     const en = h('select', {}, options([{ value: '0', label: 'Tắt (mặc định)' }, { value: '1', label: 'Bật' }], { selected: S.ai_enabled }));
     const purpose = h('textarea', { placeholder: 'Mục đích xử lý dữ liệu, phạm vi dữ liệu được gửi, người phê duyệt…' }, S.ai_purpose || '');
-    body.append(h('div', { class: 'notice yellow' }, devNote(), ' Kết nối dịch vụ AI bên ngoài chưa được xây dựng. Ứng dụng hoạt động đầy đủ khi AI tắt. Khi phát triển: chỉ gửi số liệu tổng hợp, không gửi ảnh hay thông tin nhận dạng học sinh nếu chưa được phê duyệt; khóa API lưu ở Script Properties, không đặt ở giao diện.'),
+    body.append(h('div', { class: 'notice yellow' }, h('b', {}, 'Camera AI đọc sổ trực: '), 'khi bật, ảnh trang sổ (có tên học sinh) được gửi tới dịch vụ AI Claude để chép lại chữ. Chỉ bật khi nhà trường đã đồng ý. Khóa AI: ', h('b', {}, S._ai_key_set ? 'đã đặt' : 'CHƯA đặt'), ' (đặt ở Script Properties, tên ANTHROPIC_API_KEY).'),
       field('Trạng thái', en), field('Mục đích & phê duyệt', purpose), h('button', { class: 'btn', onclick: () => saveSettings({ ai_enabled: en.value, ai_purpose: purpose.value }) }, 'Lưu'));
   }
 }
