@@ -1,6 +1,7 @@
 import { h, options, field, toast, signed, uid, blobToB64, searchSelect, modal, confirmBox, time24 } from '../ui.js';
 import { processImage } from '../image.js';
 import { parseLogbook, matchStudent } from '../quicklog.js';
+import { canListen, listen, appendSpeech } from '../voice.js';
 
 /**
  * NHẬP TỪ SỔ TRỰC (trong tab Ghi nhận)
@@ -116,7 +117,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     ln.student = searchSelect(praise ? { placeholder: 'Học sinh (bỏ trống nếu tập thể lớp)', emptyLabel: '— Tập thể lớp —' }
       : { placeholder: 'Học sinh (bỏ trống nếu lỗi tập thể)', emptyLabel: '— Lỗi tập thể / không xác định —' });
     ln.note = h('input', { type: 'text', placeholder: praise ? 'Ghi chú (ví dụ: Văn nghệ 20/11 – Giải nhất)' : 'Ghi chú (ví dụ: dòng 5 trong sổ)', value: preset.note || '' });
-    ln.badge = h('span', { class: preset.warn?.length ? 'badge yellow' : 'badge' }, preset.warn?.length ? '⚠ Kiểm tra' : preset.ai ? '🤖 Đối chiếu ảnh' : preset.typeId ? 'Đã điền sẵn' : 'Dòng mới');
+    ln.badge = h('span', { class: preset.warn?.length ? 'badge yellow' : 'badge' }, preset.warn?.length ? '⚠ Kiểm tra' : preset.ai ? '🤖 Đối chiếu ảnh' : preset.voice ? '🎤 Kiểm tra lại' : preset.typeId ? 'Đã điền sẵn' : 'Dòng mới');
     ln.warnEl = h('div', { class: 'small', style: 'color:#92400e', hidden: !preset.warn?.length }, preset.warn?.length ? '⚠ ' + preset.warn.join(' · ') : '');
     if (preset.typeId) ln.type.value = preset.typeId;
     ln.cls.addEventListener('change', async () => { ln.student.setItems(await studentsOf(ln.cls.value)); });
@@ -151,13 +152,15 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
   const quickText = h('textarea', { rows: 7, placeholder: 'Chép lại sổ, mỗi ý một dòng. Ví dụ:\nNgày 28/10/2026\nTrần Linh Nhi không sơ vin\nMai Phước Thiện, Lê Đăng Khoa không mũ\nNói chuyện: Cao Bảo Hân, Hoàng Dũng\nBuổi chiều\nXếp hàng muộn', style: 'font-size:15px' });
   const quickInfo = h('div', { class: 'small' });
   async function quickParse() {
+    if (mic) return mic.stop(); // đang nghe: dừng micro, nghe nốt câu cuối rồi tự tách
     const txt = quickText.value.trim();
     if (!txt) return toast('Chưa có nội dung để tách.', 'warn');
-    await addFromText(txt);
+    const voice = spoken; spoken = false;
+    await addFromText(txt, { voice });
   }
 
   /** Tách văn bản thành các dòng nhập. unsure: số thứ tự các dòng chữ AI đọc chưa chắc; ai: chữ do AI chép từ ảnh. Trả về số bản ghi. */
-  async function addFromText(txt, { ai = false, unsure = new Set() } = {}) {
+  async function addFromText(txt, { ai = false, voice = false, unsure = new Set() } = {}) {
     const cls = recordable.filter(c => c.campus_id === fCampus.value);
     const defCls = cls.length === 1 ? cls[0].class_id : (lines.find(l => l.cls.value)?.cls.value || '');
     const recs = parseLogbook(txt, { classes: recordable, defaultClassId: defCls, defaultDate: fDate.value, year: +todayKey.slice(0, 4) });
@@ -174,7 +177,9 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
       if (r.date && (r.date > todayKey || r.date < minKey)) warn.push('Ngày ' + r.date.split('-').reverse().join('/') + ' ngoài thời gian được nhập');
       let studentId = '';
       if (r.name && classId) {
-        const m = matchStudent(r.name, await studentsOf(classId));
+        const pupils = await studentsOf(classId);
+        let m = matchStudent(r.name, pupils);
+        if (voice && !m.candidates.length) { m = matchStudent(r.name, pupils, true); if (m.value) warn.push(`Nghe là "${r.name}", đã chọn tên gần giống`); }
         if (m.value) studentId = m.value;
         else warn.push(m.candidates.length ? `Nhiều bạn tên "${r.name}" – chọn đúng học sinh` : `Không tìm thấy "${r.name}" trong lớp – chọn học sinh`);
       }
@@ -182,8 +187,8 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
       if (r.code && !t) warn.push('Danh mục chưa có lỗi này – chọn lỗi');
       const uniq = [...new Set(warn)];
       if (uniq.length) warnCount++;
-      addLine(null, { classId, date: r.dateInvalid ? '' : r.date, time: r.time, typeId: t?.type_id || '', studentId, ai,
-        note: `Sổ dòng ${r.line}: ${r.raw}`.slice(0, 180), warn: uniq });
+      addLine(null, { classId, date: r.dateInvalid ? '' : r.date, time: r.time, typeId: t?.type_id || '', studentId, ai, voice,
+        note: ((voice ? 'Đọc: ' : `Sổ dòng ${r.line}: `) + r.raw).slice(0, 180), warn: uniq });
     }
     if (!ai) quickText.value = '';
     info.replaceChildren(h('div', { class: warnCount ? 'notice yellow' : 'notice green' },
@@ -191,6 +196,39 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     list.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return recs.length;
   }
+
+  /* ---------- GIỌNG NÓI: bấm nút, đọc từng ý; chữ hiện vào ô nhập nhanh, bấm dừng thì tự tách dòng ---------- */
+  const MIC_LABEL = '🎤 ĐỌC LỖI BẰNG GIỌNG NÓI';
+  let mic = null, spoken = false;
+  const micLive = h('div', { class: 'small', style: 'margin:6px 0' });
+  const micBtn = h('button', { class: 'btn primary block', type: 'button', style: 'min-height:56px;font-size:17px', onclick: toggleMic }, MIC_LABEL);
+  function toggleMic() {
+    if (mic) return mic.stop();
+    if (carrier) return toast('Bấm Nhập trang sổ mới trước.', 'warn');
+    quickBox.open = true;
+    if (!canListen()) { quickText.focus(); return toast('Máy này chưa nghe trực tiếp được. Bấm 🎤 trên bàn phím để đọc vào ô chữ.', 'warn', 7000); }
+    let byUser = false;
+    const session = listen({
+      live: t => { micLive.textContent = t ? '🎧 ' + t : '🎧 Đang nghe. Đọc lớp, tên, lỗi; nghỉ một nhịp giữa các bạn.'; },
+      text: t => { quickText.value = appendSpeech(quickText.value, t); quickText.scrollTop = quickText.scrollHeight; spoken = true; },
+      stop: err => {
+        mic = null; micLive.textContent = ''; micBtn.textContent = MIC_LABEL; micBtn.className = 'btn primary block';
+        if (err) toast(err, 'err', 8000);
+        if (!micBtn.isConnected || !quickText.value.trim() || err) return;
+        if (byUser) quickParse(); else toast('Đã tắt micro. Bấm Tách thành các dòng để tiếp tục.', 'info', 5000);
+      }
+    }, () => micBtn.isConnected);
+    mic = { stop: () => { byUser = true; session.stop(); } };
+    micBtn.textContent = '⏹ DỪNG VÀ TÁCH LỖI'; micBtn.className = 'btn red block';
+    micLive.textContent = 'Đang mở micro…';
+  }
+  const quickBox = h('details', { class: 'acc', style: 'margin:6px 0 12px' }, h('summary', {}, '✍️ Nhập nhanh: đọc hoặc gõ, ứng dụng tự tách lỗi'),
+    h('div', { style: 'padding-top:8px' }, micLive, quickText,
+      h('div', { class: 'grid c2', style: 'margin-top:8px' },
+        h('button', { class: 'btn primary', type: 'button', onclick: quickParse }, '⚡ Tách thành các dòng'),
+        h('button', { class: 'btn', type: 'button', onclick: bulkPick }, '👥 Một lỗi – nhiều học sinh')),
+      quickInfo,
+      h('div', { class: 'small muted', style: 'margin-top:6px' }, 'Mỗi ý một dòng: tên học sinh + lỗi. Ngày, buổi hoặc lớp đứng riêng một dòng áp dụng cho các dòng sau. Khi đọc, giọng nói được Google hoặc Apple chuyển thành chữ.')));
 
   /* ---------- CAMERA AI: ảnh trang sổ → chữ → tách dòng như nhập nhanh. AI chỉ chép chữ, không tự gửi. ---------- */
   let aiBusy = false;
@@ -348,15 +386,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     hasAI ? h('button', { class: 'btn primary block', type: 'button', style: 'min-height:56px;font-size:17px;margin-top:8px', onclick: () => { if (carrier) return toast('Bấm Nhập trang sổ mới trước.', 'warn'); camAI.click(); } }, '🤖 CAMERA AI: CHỤP VÀ ĐỌC SỔ') : '',
     cam, pick, camAI, h('div', { style: 'margin:10px 0' }, thumbs, photoBar, aiInfo),
     h('div', { class: 'grid c2' }, field('Cơ sở', fCampus), field('Ngày trực (theo sổ)', fDate, 'Được nhập lại các ngày trong tuần đó (thứ Sáu, thứ Bảy, Chủ nhật vẫn nhập bù được cho tuần trước).')),
-    h('details', { class: 'acc', style: 'margin:6px 0 12px' }, h('summary', {}, '✍️ Nhập nhanh: gõ hoặc nói theo sổ, ứng dụng tự tách dòng'),
-      h('div', { style: 'padding-top:8px' },
-        h('div', { class: 'small muted', style: 'margin-bottom:6px' }, 'Mỗi ý một dòng: tên học sinh + lỗi (có thể nhiều tên, nhiều lỗi cách nhau dấu phẩy). Dòng ghi ngày (28/10/2026) hoặc buổi (Buổi chiều, HĐGG, chào cờ) áp dụng cho các dòng sau. Có thể bấm 🎤 trên bàn phím điện thoại để đọc thay vì gõ.'),
-        quickText,
-        h('div', { class: 'grid c2', style: 'margin-top:8px' },
-          h('button', { class: 'btn primary', type: 'button', onclick: quickParse }, '⚡ Tách thành các dòng'),
-          h('button', { class: 'btn', type: 'button', onclick: bulkPick }, '👥 Một lỗi – nhiều học sinh')),
-        quickInfo)),
-    list,
+    micBtn, quickBox, list,
     h('button', { class: 'btn block', type: 'button', style: 'margin:4px 0 12px;border-style:dashed', onclick: () => addLine(lines[lines.length - 1]) }, '＋ Thêm dòng'),
     h('div', { class: 'small muted', style: 'margin-bottom:8px' }, 'Người ghi nhận: ', h('b', {}, app.user.full_name)),
     sendBtn, status));
