@@ -3,7 +3,7 @@
  * Mỗi bản ghi có client_request_id cố định nên gửi lại bao nhiêu lần cũng không tạo bản trùng / trừ điểm hai lần.
  */
 import { call } from './api.js';
-import { blobToB64 } from './ui.js';
+import { sendEvidence } from './image.js';
 
 const DB = 'gts_outbox', STORE = 'items';
 let dbp = null;
@@ -51,12 +51,11 @@ export async function send(id) {
     }
     for (const img of rec.images) {
       if (rec.uploaded.includes(img.checksum)) continue;
-      rec.stage = `Đang gửi ảnh ${rec.uploaded.length + 1}/${rec.images.length}`; emit(rec);
-      await call('incident.addEvidence', {
-        incident_id: rec.incident_id, base64: await blobToB64(img.blob), checksum: img.checksum, mime_type: img.mime, filename: img.name,
-        width: img.width, height: img.height,
-        preview_base64: img.preview ? await blobToB64(img.preview) : '', thumb_base64: img.thumb ? await blobToB64(img.thumb) : ''
-      }, { timeout: 240000 });
+      const label = `Đang gửi ảnh ${rec.uploaded.length + 1}/${rec.images.length}`; let shown = '';
+      await sendEvidence(call, rec.incident_id, img, t => {
+        const s = label + (/gửi lại/.test(t) ? ' – mạng chậm, đang gửi lại' : ''); // danh sách vẽ lại cả khối nên chỉ báo khi đổi trạng thái
+        if (s !== shown) { shown = rec.stage = s; emit(rec); }
+      });
       rec.uploaded.push(img.checksum); await put(rec); emit(rec);
     }
     rec.stage = 'Đang xác nhận với máy chủ…'; emit(rec);

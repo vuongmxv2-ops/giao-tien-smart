@@ -2,6 +2,8 @@
  * Xử lý ảnh trên máy: giữ nguyên tệp gốc (gửi nguyên byte), tính SHA-256,
  * tạo ảnh xem trước 1280px và ảnh nhỏ 320px đúng chiều (theo EXIF), đúng tỷ lệ.
  */
+import { blobToB64 } from './ui.js';
+
 export async function sha256Hex(buf) {
   const d = await crypto.subtle.digest('SHA-256', buf);
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -52,15 +54,16 @@ export async function processImage(file) {
   try {
     const src = await decode(file);
     ({ w: width, h: height } = dims(src));
-    if (file.size > MAX_UPLOAD_BYTES || Math.max(width, height) > MAX_SIDE) {
-      // Ảnh điện thoại 3–8 MB: nén về cạnh dài 2048 px (vẫn đủ rõ để làm minh chứng), nhỏ hơn khoảng 5–10 lần nên gửi nhanh.
-      // Ảnh đã được xoay đúng chiều khi vẽ lại; bản này vừa là ảnh lưu trữ vừa dùng làm ảnh xem trước.
+    // Ảnh điện thoại 3–8 MB: nén về cạnh dài 1600 px (chữ trong sổ vẫn đọc rõ) để gửi nhanh cả khi mạng yếu.
+    // Bản này vừa là ảnh lưu trữ vừa là ảnh xem trước nên máy chủ chỉ phải lưu 2 tệp. Ảnh vốn đã nhẹ thì giữ nguyên.
+    if (file.size > MAX_UPLOAD_BYTES || Math.max(width, height) > MAX_SIDE || !/^image\/(jpeg|png|webp)$/.test(mime)) {
+      let small = await resizeTo(src, MAX_SIDE, 0.75);
+      if (small.size > MAX_UPLOAD_BYTES) small = await resizeTo(src, MAX_SIDE, 0.6);
       const s = Math.min(1, MAX_SIDE / Math.max(width, height));
-      blob = await resizeTo(src, MAX_SIDE, 0.85);
-      width = Math.round(width * s); height = Math.round(height * s);
-      mime = 'image/jpeg'; name = name.replace(/\.\w+$/, '') + '.jpg';
-    } else {
-      preview = await resizeTo(src, 1280, 0.82);
+      if (small.size < file.size || !/^image\/(jpeg|png|webp)$/.test(mime)) {
+        blob = small; mime = 'image/jpeg'; name = name.replace(/\.\w+$/, '') + '.jpg';
+        width = Math.round(width * s); height = Math.round(height * s);
+      }
     }
     thumb = await resizeTo(src, 320, 0.7);
     if (src.close) src.close();
@@ -72,5 +75,26 @@ export async function processImage(file) {
 }
 
 /** Ảnh lớn hơn ngưỡng này sẽ được nén trước khi gửi. */
-const MAX_UPLOAD_BYTES = 1.5 * 1024 * 1024;
-const MAX_SIDE = 2048;
+const MAX_UPLOAD_BYTES = 500 * 1024;
+const MAX_SIDE = 1600;
+
+/**
+ * Gửi 1 ảnh minh chứng. Đường truyền bị treo thì tự ngắt và gửi lại (tối đa 3 lần), không bắt người dùng chờ nhiều phút.
+ * Gửi lại an toàn: máy chủ nhận ra ảnh đã có nhờ mã kiểm tra nên không lưu trùng.
+ * say(chữ): báo dung lượng, số giây đã chờ và lần gửi lại.
+ */
+export async function sendEvidence(call, incidentId, img, say = () => {}) {
+  const payload = { incident_id: incidentId, base64: await blobToB64(img.blob), checksum: img.checksum, mime_type: img.mime, filename: img.name,
+    width: img.width, height: img.height, preview_base64: img.preview ? await blobToB64(img.preview) : '', thumb_base64: img.thumb ? await blobToB64(img.thumb) : '' };
+  const mb = payload.base64.length / 1048576, size = Math.max(1, Math.round(img.blob.size / 1024)) + ' KB';
+  const timeout = Math.round(45000 + mb * 60000); // ảnh đã nén: khoảng 1 phút; ảnh không nén được thì chờ lâu hơn
+  for (let i = 1; ; i++) {
+    const t0 = Date.now(), show = () => say(`(${size}) · ${Math.round((Date.now() - t0) / 1000)} giây` + (i > 1 ? ` · mạng chậm, gửi lại lần ${i}` : ''));
+    show();
+    const timer = setInterval(show, 1000);
+    try { return await call('incident.addEvidence', payload, { timeout }); }
+    catch (e) { if (!e.isNetwork || i >= 3) throw e; }
+    finally { clearInterval(timer); }
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
