@@ -1,5 +1,5 @@
 import { h, options, field, toast, loading, errorBox, badge, fmtDateTime, nowLocalInput, signed, uid, askReason, modal, b64ToBlob, searchSelect, dateTime24 } from '../ui.js';
-import { processImage } from '../image.js';
+import { processImage, sendEvidence } from '../image.js';
 import * as outbox from '../queue.js';
 
 /** Thẻ "Sao của em": Sao đỏ / BCH tự xem sao đã được thầy duyệt, điểm học kỳ và còn thiếu gì để lên sao. Lỗi thì ẩn, không ảnh hưởng ghi nhận. */
@@ -311,10 +311,7 @@ export async function render(el, app, params) {
       if (!inp.files.length) { toast('Chọn ít nhất 1 ảnh', 'err'); return false; }
       for (const f of inp.files) {
         const img = await processImage(f);
-        info.textContent = 'Đang gửi ' + f.name + '…';
-        const { blobToB64 } = await import('../ui.js');
-        await app.call('incident.addEvidence', { incident_id: inc.incident_id, base64: await blobToB64(img.blob), checksum: img.checksum, mime_type: img.mime, filename: img.name,
-          width: img.width, height: img.height, preview_base64: img.preview ? await blobToB64(img.preview) : '', thumb_base64: img.thumb ? await blobToB64(img.thumb) : '' }, { timeout: 240000 });
+        await sendEvidence(app.call, inc.incident_id, img, t => { info.textContent = `Đang gửi ${f.name} ${t}`; });
       }
       await app.call('incident.submit', { incident_id: inc.incident_id });
       toast('Đã bổ sung, bản ghi chuyển về CHỜ DUYỆT', 'ok'); loadMine();

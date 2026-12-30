@@ -1,5 +1,5 @@
 import { h, options, field, toast, signed, uid, blobToB64, searchSelect, modal, confirmBox, time24 } from '../ui.js';
-import { processImage } from '../image.js';
+import { processImage, sendEvidence } from '../image.js';
 import { parseLogbook, matchStudent } from '../quicklog.js';
 import { canListen, listen, appendSpeech } from '../voice.js';
 
@@ -421,10 +421,9 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
         const r = await app.call('incident.create', lineData(first));
         const inc = r.incident;
         for (const [k, img] of photos.entries()) {
-          say(`Đang gửi ảnh ${PIC} ${k + 1}/${photos.length}…`);
-          await app.call('incident.addEvidence', { incident_id: inc.incident_id, base64: await blobToB64(img.blob), checksum: img.checksum, mime_type: img.mime, filename: img.name,
-            width: img.width, height: img.height, preview_base64: img.preview ? await blobToB64(img.preview) : '', thumb_base64: img.thumb ? await blobToB64(img.thumb) : '' }, { timeout: 240000 });
+          await sendEvidence(app.call, inc.incident_id, img, t => say(`Đang gửi ảnh ${PIC} ${k + 1}/${photos.length} ${t}`));
         }
+        say('Đang xác nhận với máy chủ…');
         await app.call('incident.submit', { incident_id: inc.incident_id, expected_evidence: photos.length });
         carrier = inc.incident_id;
         refreshPhotos();
