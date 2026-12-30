@@ -179,8 +179,8 @@ export async function render(el, app, params) {
     logBox.hidden = m !== 'SO'; praiseBox.hidden = m !== 'TDN';
     if (batch) {
       tabTru.classList.remove('on'); tabCong.classList.remove('on');
-      if (m === 'SO' && !logReady) { logReady = true; import('./logbook.js').then(x => x.renderLogbook(logBox, app, { recordable, campuses })); }
-      if (m === 'TDN' && !praiseReady) { praiseReady = true; import('./logbook.js').then(x => x.renderLogbook(praiseBox, app, { recordable, campuses, praise: true })); }
+      if (m === 'SO' && !logReady) { logReady = true; import('./logbook.js').then(x => x.renderLogbook(logBox, app, { recordable, campuses, onSaved: loadMine })); }
+      if (m === 'TDN' && !praiseReady) { praiseReady = true; import('./logbook.js').then(x => x.renderLogbook(praiseBox, app, { recordable, campuses, praise: true, onSaved: loadMine })); }
       return;
     }
     mode = m;

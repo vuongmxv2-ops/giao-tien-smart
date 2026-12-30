@@ -1,14 +1,15 @@
 import { h, options, field, toast, signed, uid, blobToB64, searchSelect, modal, confirmBox, time24 } from '../ui.js';
-import { processImage, sendEvidence } from '../image.js';
+import { processImage } from '../image.js';
+import * as outbox from '../queue.js';
 import { parseLogbook, matchStudent } from '../quicklog.js';
 import { canListen, listen, appendSpeech } from '../voice.js';
 
 /**
  * NHẬP TỪ SỔ TRỰC (trong tab Ghi nhận)
  * Chụp 1 lần trang sổ → nhập từng dòng (lớp, nội dung, học sinh, giờ) → gửi một lần.
- * Ảnh chỉ tải lên một lần (gắn vào dòng đầu), máy chủ dùng lại cùng tệp ảnh cho các dòng còn lại (incident.logbook).
+ * Bấm gửi → giữ vào hộp thư đi trên máy rồi gửi ngầm trong MỘT yêu cầu (incident.send); ảnh lưu một lần, các dòng dùng chung.
  */
-export function renderLogbook(box, app, { recordable, campuses, praise = false }) {
+export function renderLogbook(box, app, { recordable, campuses, praise = false, onSaved = () => {} }) {
   const b = app.boot;
   // praise = true: "Tuyên dương nhiều lớp" (phong trào, hội thi) – chụp 1 lần danh sách/quyết định khen,
   // dán danh sách lớp theo từng mức giải → mỗi lớp một bản ghi cộng điểm, chọn lớp ở cả hai cơ sở.
@@ -16,7 +17,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
   const campusName = id => campuses.find(c => c.campus_id === id)?.name || '';
   const pool = () => praise ? recordable : recordable.filter(c => c.campus_id === fCampus.value);
   const clsLabel = c => praise && multiCampus ? `${c.name} – ${campusName(c.campus_id)}` : c.name;
-  let photos = [], lines = [], carrier = null, busy = false;
+  let photos = [], lines = [], busy = false;
   const studentCache = new Map();
   const todayKey = b.today || new Date().toISOString().slice(0, 10);
   // Được nhập lại các ngày trong tuần thi đua hiện tại (T6 → T5).
@@ -41,7 +42,6 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
   /* ---------- LƯỢC BỚT ẢNH TRANG SỔ (chụp nhầm / chụp trùng) ----------
    * Ảnh trùng y hệt (cùng tệp) tự bỏ qua. Ảnh chụp lại cùng trang: người nhập bấm vào ảnh để xem lớn rồi bỏ. */
   function removePhoto(img, silent) {
-    if (carrier) return toast('Ảnh đã gửi lên, không bỏ được nữa.', 'warn');
     photos = photos.filter(x => x !== img);
     img.el?.remove(); if (img.url) URL.revokeObjectURL(img.url);
     if (!silent) toast('Đã bỏ 1 ảnh. Còn ' + photos.length + ' ảnh trang sổ.', 'info', 2500);
@@ -54,7 +54,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     const m = modal({ title: `Ảnh trang sổ ${n}/${photos.length}`, wide: true,
       body: h('div', { class: 'viewer' }, big),
       onClose: () => URL.revokeObjectURL(big.src),
-      actions: carrier ? [{ label: 'Đóng' }] : [{ label: 'Giữ lại' }, { label: '🗑 Bỏ ảnh này', kind: 'red', onClick: () => removePhoto(img) }] });
+      actions: [{ label: 'Giữ lại' }, { label: '🗑 Bỏ ảnh này', kind: 'red', onClick: () => removePhoto(img) }] });
     return m;
   }
 
@@ -62,9 +62,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     photos.forEach((img, i) => { img.noEl.textContent = String(i + 1); });
     photoBar.replaceChildren();
     if (!photos.length) return;
-    photoBar.append(h('span', { class: 'muted' }, carrier ? `${photos.length} ảnh trang sổ đã gửi`
-      : `${photos.length} ảnh trang sổ · bấm vào ảnh để xem lớn, bấm ✕ để bỏ ảnh chụp nhầm/trùng`));
-    if (carrier) return;
+    photoBar.append(h('span', { class: 'muted' }, `${photos.length} ảnh trang sổ · bấm vào ảnh để xem lớn, bấm ✕ để bỏ ảnh chụp nhầm/trùng`));
     if (hasAI && photos.some(p => !p.aiRead)) photoBar.append(h('button', { class: 'btn sm primary', type: 'button', disabled: aiBusy, onclick: readByAI }, '🤖 AI đọc ảnh'));
     if (photos.length > 1) photoBar.append(h('button', { class: 'btn sm ghost', type: 'button', onclick: async () => {
       if (!await confirmBox('Bỏ tất cả ảnh?', `Bỏ cả ${photos.length} ảnh trang sổ để chụp lại từ đầu?`, 'Bỏ tất cả', 'red')) return;
@@ -204,7 +202,6 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
   const micBtn = h('button', { class: 'btn primary block', type: 'button', style: 'min-height:56px;font-size:17px', onclick: toggleMic }, MIC_LABEL);
   function toggleMic() {
     if (mic) return mic.stop();
-    if (carrier) return toast('Bấm Nhập trang sổ mới trước.', 'warn');
     quickBox.open = true;
     if (!canListen()) { quickText.focus(); return toast('Máy này chưa nghe trực tiếp được. Bấm 🎤 trên bàn phím để đọc vào ô chữ.', 'warn', 7000); }
     let byUser = false;
@@ -233,7 +230,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
   /* ---------- CAMERA AI: ảnh trang sổ → chữ → tách dòng như nhập nhanh. AI chỉ chép chữ, không tự gửi. ---------- */
   let aiBusy = false;
   async function readByAI() {
-    if (aiBusy || busy || carrier) return;
+    if (aiBusy || busy) return;
     const todo = photos.filter(p => !p.aiRead);
     if (!todo.length) return toast('AI đã đọc hết các ảnh.', 'info');
     aiBusy = true; sendBtn.disabled = true; refreshPhotos();
@@ -383,7 +380,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     h('div', { class: 'grid c2' },
       h('button', { class: 'btn btn-hero logbook', type: 'button', style: 'min-height:80px', onclick: () => cam.click() }, h('span', { class: 'ic' }, '📒'), 'CHỤP TRANG SỔ'),
       h('button', { class: 'btn', type: 'button', style: 'min-height:80px', onclick: () => pick.click() }, '🖼️ Chọn ảnh trang sổ từ thư viện')),
-    hasAI ? h('button', { class: 'btn primary block', type: 'button', style: 'min-height:56px;font-size:17px;margin-top:8px', onclick: () => { if (carrier) return toast('Bấm Nhập trang sổ mới trước.', 'warn'); camAI.click(); } }, '🤖 CAMERA AI: CHỤP VÀ ĐỌC SỔ') : '',
+    hasAI ? h('button', { class: 'btn primary block', type: 'button', style: 'min-height:56px;font-size:17px;margin-top:8px', onclick: () => camAI.click() }, '🤖 CAMERA AI: CHỤP VÀ ĐỌC SỔ') : '',
     cam, pick, camAI, h('div', { style: 'margin:10px 0' }, thumbs, photoBar, aiInfo),
     h('div', { class: 'grid c2' }, field('Cơ sở', fCampus), field('Ngày trực (theo sổ)', fDate, 'Được nhập lại các ngày trong tuần đó (thứ Sáu, thứ Bảy, Chủ nhật vẫn nhập bù được cho tuần trước).')),
     micBtn, quickBox, list,
@@ -392,7 +389,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
     sendBtn, status));
   addLine();
 
-  const SOURCE = praise ? 'PRAISE_LIST' : 'LOGBOOK', WHAT = praise ? 'tuyên dương nhiều lớp' : 'theo sổ trực', PIC = praise ? 'bảng kết quả' : 'trang sổ';
+  const SOURCE = praise ? 'PRAISE_LIST' : 'LOGBOOK', PIC = praise ? 'bảng kết quả' : 'trang sổ';
   function occurredAt(ln) { return `${ln.date.value || fDate.value}T${ln.time.value || '07:00'}:00+07:00`; }
   function lineData(ln) {
     return { client_request_id: ln.id, class_id: ln.cls.value, type_id: ln.type.value, student_id: ln.student.value, note: ((praise ? '[Tuyên dương] ' : '[Sổ trực] ') + ln.note.value.trim()).trim(), occurred_at: occurredAt(ln), source: SOURCE };
@@ -411,53 +408,29 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false }
       if (Date.parse(occurredAt(ln)) > Date.now() + 60000) return toast(`Dòng ${lines.indexOf(ln) + 1}: giờ không được ở tương lai.`, 'err');
     }
     busy = true; sendBtn.disabled = true;
-    const say = t => status.replaceChildren(h('div', { class: 'notice' }, h('span', { class: 'spinner sm' }), ' ', t));
-    try {
-      // Bước 1: dòng đầu mang ảnh trang sổ (chỉ tải ảnh lên một lần)
-      if (!carrier) {
-        const first = todo[0];
-        mark(first, 'sending', 'Đang gửi…');
-        say('Đang gửi ảnh ' + PIC + '…');
-        const r = await app.call('incident.create', lineData(first));
-        const inc = r.incident;
-        for (const [k, img] of photos.entries()) {
-          await sendEvidence(app.call, inc.incident_id, img, t => say(`Đang gửi ảnh ${PIC} ${k + 1}/${photos.length} ${t}`));
-        }
-        say('Đang xác nhận với máy chủ…');
-        await app.call('incident.submit', { incident_id: inc.incident_id, expected_evidence: photos.length });
-        carrier = inc.incident_id;
-        refreshPhotos();
-        mark(first, 'done', '✔ Đã gửi' + (inc.dup_flag ? ' – nghi trùng' : ''));
-      }
-      // Bước 2: các dòng còn lại – một lần gọi, dùng lại ảnh đã gửi
-      const rest = lines.filter(l => l.state !== 'done');
-      if (rest.length) {
-        rest.forEach(l => mark(l, 'sending', 'Đang gửi…'));
-        say(`Đang tạo ${rest.length} bản ghi còn lại…`);
-        const r = await app.call('incident.logbook', { from_incident_id: carrier, lines: rest.map(lineData) }, { timeout: 180000 });
-        for (const x of r.results) {
-          const ln = rest.find(l => l.id === x.client_request_id);
-          if (!ln) continue;
-          if (x.ok) mark(ln, 'done', '✔ Đã gửi' + (x.dup ? ' – nghi trùng' : ''));
-          else mark(ln, 'err', '✖ ' + x.message);
-        }
-      }
-      const bad = lines.filter(l => l.state !== 'done').length, good = lines.length - bad;
-      if (bad) {
-        status.replaceChildren(h('div', { class: 'notice yellow' }, `Đã lưu ${good} dòng. ${bad} dòng chưa gửi được (xem lý do ở từng dòng) – sửa lại rồi bấm Gửi lần nữa.`));
-      } else {
-        toast(`✔ Đã lưu ${good} bản ghi ${WHAT} – CHỜ DUYỆT`, 'ok', 5000);
-        status.replaceChildren(h('div', { class: 'notice green' }, `✔ Máy chủ đã lưu ${good} bản ghi ${WHAT}, tất cả đang CHỜ DUYỆT.`,
-          ' ', h('button', { class: 'btn sm', type: 'button', onclick: reset }, praise ? 'Nhập danh sách mới' : 'Nhập trang sổ mới')));
-      }
-    } catch (e) {
-      lines.filter(l => l.state === 'sending').forEach(l => mark(l, 'err', '✖ Chưa gửi'));
-      status.replaceChildren(h('div', { class: 'notice red' }, '✖ ' + e.message + ' – Bấm Gửi lần nữa để gửi tiếp (không tạo trùng).'));
-    } finally { busy = false; sendBtn.disabled = false; }
+    const title = `${praise ? '🏆 Tuyên dương nhiều lớp' : '📒 Sổ trực'}: ${todo.length} dòng`;
+    const rec = { id: uid() + '-' + Date.now().toString(36), created_at: new Date().toISOString(), state: 'pending', uploaded: [], attempts: 0, label: title,
+      lines: todo.map(ln => ({ ...lineData(ln), label: `${app.classById(ln.cls.value)?.name || ''} – ${app.typeById(ln.type.value)?.name || ''}` })),
+      images: photos.map(i => ({ name: i.name, mime: i.mime, blob: i.blob, checksum: i.checksum, width: i.width, height: i.height, preview: i.preview, thumb: i.thumb })) };
+    try { await outbox.put(rec); }
+    catch (e) { return toast('Không lưu được trên máy: ' + e.message, 'err', 7000); }
+    finally { busy = false; sendBtn.disabled = false; }
+    // Đã giữ an toàn trên máy → làm mới biểu mẫu để nhập tiếp, gửi ngầm. Chỉ báo "đã lưu" khi máy chủ xác nhận.
+    reset();
+    const show = (cls, ...c) => { if (box.isConnected) status.replaceChildren(h('div', { class: 'notice ' + cls }, ...c)); };
+    if (!navigator.onLine) return show('yellow', 'Đang mất mạng: đã giữ trên máy, CHƯA gửi. Có mạng sẽ tự gửi.');
+    show('', h('span', { class: 'spinner sm' }), ` Đang gửi ngầm ${title}. Có thể nhập tiếp ngay.`);
+    outbox.send(rec.id).then(r => {
+      const msg = `✔ Đã lưu ${title}, đang CHỜ DUYỆT` + (r.dup ? ` (${r.dup} dòng nghi trùng)` : '');
+      toast(msg, 'ok', 5000); show('green', msg); onSaved();
+    }).catch(e => {
+      toast('✖ Chưa gửi xong: ' + e.message, 'err', 8000);
+      show('red', `✖ ${e.message} – Phần chưa gửi vẫn giữ trên máy, xem mục "Trạng thái gửi" bên dưới.`); onSaved();
+    });
   }
 
   function reset() {
     photos.forEach(p => p.url && URL.revokeObjectURL(p.url));
-    photos = []; carrier = null; thumbs.replaceChildren(); photoBar.replaceChildren(); aiInfo.replaceChildren(); list.replaceChildren(); lines = []; status.replaceChildren(); addLine();
+    photos = []; thumbs.replaceChildren(); photoBar.replaceChildren(); aiInfo.replaceChildren(); list.replaceChildren(); lines = []; status.replaceChildren(); addLine();
   }
 }
