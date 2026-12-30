@@ -78,14 +78,32 @@ export async function processImage(file) {
 const MAX_UPLOAD_BYTES = 500 * 1024;
 const MAX_SIDE = 1600;
 
+/** Đóng gói 1 ảnh để gửi máy chủ. */
+async function pack(img) {
+  return { base64: await blobToB64(img.blob), checksum: img.checksum, mime_type: img.mime, filename: img.name, width: img.width, height: img.height,
+    preview_base64: img.preview ? await blobToB64(img.preview) : '', thumb_base64: img.thumb ? await blobToB64(img.thumb) : '' };
+}
+
+/** Gửi ảnh và mọi dòng trong MỘT yêu cầu; đường truyền treo thì tự gửi lại, tối đa 3 lần (máy chủ không lưu trùng). */
+export async function sendAllInOne(call, { lines, images, from }, onRetry = () => {}) {
+  const payload = { lines: lines.map(({ label, ...l }) => l), images: await Promise.all(images.map(pack)), from_incident_id: from || '' };
+  const mb = payload.images.reduce((s, i) => s + i.base64.length, 0) / 1048576;
+  const timeout = Math.round(60000 + mb * 60000 + lines.length * 1500);
+  for (let i = 1; ; i++) {
+    try { return await call('incident.send', payload, { timeout }); }
+    catch (e) { if (!e.isNetwork || i >= 3 || !navigator.onLine) throw e; }
+    onRetry(i + 1);
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+
 /**
  * Gửi 1 ảnh minh chứng. Đường truyền bị treo thì tự ngắt và gửi lại (tối đa 3 lần), không bắt người dùng chờ nhiều phút.
  * Gửi lại an toàn: máy chủ nhận ra ảnh đã có nhờ mã kiểm tra nên không lưu trùng.
  * say(chữ): báo dung lượng, số giây đã chờ và lần gửi lại.
  */
 export async function sendEvidence(call, incidentId, img, say = () => {}) {
-  const payload = { incident_id: incidentId, base64: await blobToB64(img.blob), checksum: img.checksum, mime_type: img.mime, filename: img.name,
-    width: img.width, height: img.height, preview_base64: img.preview ? await blobToB64(img.preview) : '', thumb_base64: img.thumb ? await blobToB64(img.thumb) : '' };
+  const payload = { incident_id: incidentId, ...await pack(img) };
   const mb = payload.base64.length / 1048576, size = Math.max(1, Math.round(img.blob.size / 1024)) + ' KB';
   const timeout = Math.round(45000 + mb * 60000); // ảnh đã nén: khoảng 1 phút; ảnh không nén được thì chờ lâu hơn
   for (let i = 1; ; i++) {

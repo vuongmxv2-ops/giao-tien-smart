@@ -3,7 +3,7 @@
  * Mỗi bản ghi có client_request_id cố định nên gửi lại bao nhiêu lần cũng không tạo bản trùng / trừ điểm hai lần.
  */
 import { call } from './api.js';
-import { sendEvidence } from './image.js';
+import { sendAllInOne } from './image.js';
 
 const DB = 'gts_outbox', STORE = 'items';
 let dbp = null;
@@ -38,29 +38,34 @@ export async function list() { const all = await tx('readonly', s => s.getAll())
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit(rec) { listeners.forEach(fn => { try { fn(rec); } catch { /* bỏ qua */ } }); }
 
-/** Gửi một bản ghi theo từng bước, lưu tiến độ sau mỗi bước. */
-export async function send(id) {
-  let rec = await get(id);
+const inFlight = new Map();
+/** Gửi một mục trong hộp thư đi. Mục đang gửi dở thì chờ chung kết quả, không gửi chồng. */
+export function send(id) {
+  if (!inFlight.has(id)) inFlight.set(id, send1(id).finally(() => inFlight.delete(id)));
+  return inFlight.get(id);
+}
+
+/**
+ * Gửi cả ảnh và mọi dòng trong MỘT yêu cầu (incident.send).
+ * rec.lines: nhiều dòng (sổ trực, tuyên dương nhiều lớp); không có thì rec.form là một bản ghi thường.
+ * Dòng máy chủ từ chối được giữ lại trên máy kèm lý do, các dòng khác vẫn được lưu.
+ */
+async function send1(id) {
+  const rec = await get(id);
   if (!rec || rec.state === 'done') return rec;
-  rec.state = 'sending'; rec.error = ''; rec.attempts = (rec.attempts || 0) + 1; await put(rec); emit(rec);
+  rec.state = 'sending'; rec.error = ''; rec.attempts = (rec.attempts || 0) + 1; rec.stage = ''; await put(rec); emit(rec);
   try {
-    if (!rec.incident_id) {
-      const r = await call('incident.create', { ...rec.form, client_request_id: rec.id });
-      rec.incident_id = r.incident.incident_id; rec.warning = r.warning || ''; rec.dup = r.incident.dup_flag || '';
-      await put(rec); emit(rec);
+    const lines = rec.lines || [{ ...rec.form, client_request_id: rec.id }];
+    const r = await sendAllInOne(call, { lines, images: rec.images, from: rec.from_incident_id }, n => { rec.stage = `Mạng chậm, đang gửi lại lần ${n}`; emit(rec); });
+    const ok = r.results.filter(x => x.ok), bad = r.results.filter(x => !x.ok), lineOf = x => lines.find(l => l.client_request_id === x.client_request_id);
+    if (ok.length) { rec.uploaded = rec.images.map(i => i.checksum); rec.from_incident_id = ok[0].incident_id; }
+    rec.dup = (Number(rec.dup) || 0) + ok.filter(x => x.dup).length;
+    if (bad.length) {
+      if (rec.lines) rec.lines = bad.map(lineOf); // lần sau chỉ gửi lại dòng lỗi
+      const e = new Error((ok.length ? `Đã lưu ${ok.length} dòng, còn ${bad.length} dòng lỗi. ` : '') + bad.map(x => (lineOf(x)?.label ? lineOf(x).label + ': ' : '') + x.message).join(' · '));
+      e.code = bad[0].code; throw e;
     }
-    for (const img of rec.images) {
-      if (rec.uploaded.includes(img.checksum)) continue;
-      const label = `Đang gửi ảnh ${rec.uploaded.length + 1}/${rec.images.length}`; let shown = '';
-      await sendEvidence(call, rec.incident_id, img, t => {
-        const s = label + (/gửi lại/.test(t) ? ' – mạng chậm, đang gửi lại' : ''); // danh sách vẽ lại cả khối nên chỉ báo khi đổi trạng thái
-        if (s !== shown) { shown = rec.stage = s; emit(rec); }
-      });
-      rec.uploaded.push(img.checksum); await put(rec); emit(rec);
-    }
-    rec.stage = 'Đang xác nhận với máy chủ…'; emit(rec);
-    const s = await call('incident.submit', { incident_id: rec.incident_id, expected_evidence: rec.images.length });
-    rec.state = 'done'; rec.server_status = s.incident.status; rec.stage = ''; rec.done_at = new Date().toISOString();
+    rec.state = 'done'; rec.stage = ''; rec.done_at = new Date().toISOString();
     rec.images = rec.images.map(i => ({ name: i.name, checksum: i.checksum })); // giải phóng bộ nhớ máy sau khi máy chủ đã lưu
     await put(rec); emit(rec);
     return rec;
