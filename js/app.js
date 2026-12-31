@@ -32,7 +32,14 @@ export const app = {
   typeById(id) { return this.boot.types.find(t => t.type_id === id); },
   campusName(id) { const c = this.boot.campuses.find(x => x.campus_id === id); return c ? c.name : ''; },
   weekLabel(w) { return w ? `Tuần ${w.week_no} (${w.start_date.substr(8, 2)}/${w.start_date.substr(5, 2)} – ${w.end_date.substr(8, 2)}/${w.end_date.substr(5, 2)})` : ''; },
-  async reloadBoot() { this.boot = await call('app.bootstrap'); this.user = this.boot.user; saveBoot(this.boot); return this.boot; },
+  async reloadBoot() {
+    let b;
+    for (let i = 0; ; i++) {
+      try { b = await call('app.bootstrap'); if (!validBoot(b)) throw Object.assign(new Error('Máy chủ trả dữ liệu chưa đầy đủ. Hãy thử lại.'), { code: 'BAD_RESPONSE' }); break; }
+      catch (e) { if (e.code !== 'BAD_RESPONSE' || i >= 2) throw e; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+    }
+    this.boot = b; this.user = b.user; saveBoot(b); return b;
+  },
   visibleTabs() { return TABS.filter(t => this.can(t.perms)); },
   /** Các nhóm thi đua (ví dụ: Lớp chọn, Đại trà) theo thứ tự xuất hiện trong danh sách lớp. */
   groups() { return [...new Set((this.boot?.classes || []).map(c => c.comp_group).filter(Boolean))]; }
@@ -43,8 +50,10 @@ const root = $('#app');
 
 /* Dữ liệu khởi động (lớp, lỗi, tuần…) được lưu trên máy để lần sau mở ứng dụng hiện ngay, rồi cập nhật ngầm từ máy chủ. */
 const BOOT_KEY = 'gts_boot';
+/** Dữ liệu khởi động phải có người dùng, danh sách lớp và cài đặt; thiếu thì bỏ, tải lại từ máy chủ. */
+function validBoot(b) { return !!(b && b.user && b.user.role && Array.isArray(b.classes) && b.settings); }
 function saveBoot(b) { try { localStorage.setItem(BOOT_KEY, JSON.stringify({ at: Date.now(), boot: b })); } catch { /* bỏ qua */ } }
-function loadBoot() { try { const x = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); return x && Date.now() - x.at < 60 * 864e5 ? x.boot : null; } catch { return null; } }
+function loadBoot() { try { const x = JSON.parse(localStorage.getItem(BOOT_KEY) || 'null'); return x && Date.now() - x.at < 60 * 864e5 && validBoot(x.boot) ? x.boot : null; } catch { return null; } }
 function clearBoot() { try { localStorage.removeItem(BOOT_KEY); } catch { /* bỏ qua */ } clearSWR(); }
 
 /* ---------- Cài ứng dụng lên màn hình chính (chạy toàn màn hình như ứng dụng thường) ---------- */
@@ -118,7 +127,8 @@ async function start() {
   if (cached) {
     // Mở ngay bằng dữ liệu đã lưu; quyền thật vẫn do máy chủ kiểm tra ở mỗi thao tác
     app.boot = cached; app.user = cached.user;
-    renderShell();
+    try { renderShell(); }
+    catch (e) { console.error('Dữ liệu đã lưu không dùng được – tải lại:', e); clearBoot(); app.boot = null; app.user = null; return start2(); }
     const before = JSON.stringify(cached.user), tb = performance.now();
     app.reloadBoot().then(b => {
       fb.noteTiming('Mở ứng dụng – cập nhật dữ liệu khởi động', performance.now() - tb);
@@ -127,11 +137,16 @@ async function start() {
     }).catch(e => { if (e.code !== 'AUTH_REQUIRED') toast('Đang dùng dữ liệu đã lưu trên máy – chưa cập nhật được từ máy chủ.', 'warn', 4000); });
     return;
   }
+  return start2();
+}
+
+/** Chưa có (hoặc đã bỏ) dữ liệu lưu trên máy: chờ máy chủ rồi mới dựng giao diện. */
+async function start2() {
   loading(root, 'Đang kết nối máy chủ…');
   try { await app.reloadBoot(); renderShell(); }
   catch (e) {
     if (e.code === 'AUTH_REQUIRED') return;
-    errorBox(root, e, () => start());
+    errorBox(root, e, () => start2());
   }
 }
 

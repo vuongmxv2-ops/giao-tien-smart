@@ -25,6 +25,12 @@ async function mockTransport(body) {
 }
 
 /**
+ * Apps Script đôi khi trả lời chào của doGet ({app, version, ready}) thay cho kết quả của lệnh POST.
+ * Đó KHÔNG phải dữ liệu: không được coi là thành công, không được lưu lại (từng làm ứng dụng kẹt ở màn hình chờ).
+ */
+export const isGreeting = d => !!d && typeof d === 'object' && 'ready' in d && 'app' in d && 'version' in d;
+
+/**
  * Hiện ngay kết quả lần trước (nếu có) rồi gọi máy chủ và hiện kết quả mới.
  * onData(data, stale): stale = true khi là dữ liệu cũ lưu trên máy. Chỉ dùng cho số liệu tổng hợp (không chứa thông tin học sinh).
  */
@@ -33,7 +39,7 @@ function swrStore() { try { return JSON.parse(localStorage.getItem(SWR_KEY) || '
 export async function callSWR(action, payload, onData) {
   const key = action + ':' + JSON.stringify(payload);
   const old = swrStore()[key];
-  if (old) onData(old.d, true);
+  if (old && !isGreeting(old.d)) onData(old.d, true);
   const d = await call(action, payload);
   try {
     const s = swrStore(); s[key] = { d, at: Date.now() };
@@ -104,5 +110,6 @@ async function call1(action, payload, opts) {
     if (err.code === 'AUTH_REQUIRED') { setToken(''); onAuthLost(err); }
     throw err;
   }
+  if (isGreeting(json.data)) throw new ApiError('BAD_RESPONSE', 'Máy chủ chưa xử lý yêu cầu. Kiểm tra mạng rồi thử lại.');
   return json.data;
 }
