@@ -493,7 +493,8 @@ export async function render(el, app) {
       ['Cho phép ghi nhận offline gửi trễ tối đa (giờ)', h('input', { type: 'number', 'data-k': 'offline_max_hours', value: S.offline_max_hours })],
       ['GVCN được xem bản ghi đang chờ duyệt của lớp', sel('homeroom_sees_pending', yn)],
       ['Ghi tên học sinh trong ghi chú Excel', sel('export_show_student_names', yn)],
-      ['Tên trường', h('input', { type: 'text', 'data-k': 'school_name', value: S.school_name })]];
+      ['Tên trường', h('input', { type: 'text', 'data-k': 'school_name', value: S.school_name })],
+      ['Họ tên Tổng phụ trách Đội (in ở phần ký báo cáo)', h('input', { type: 'text', 'data-k': 'tpt_name', value: S.tpt_name || '' })]];
     body.append(...ctrls.map(([l, c]) => field(l, c)), h('button', { class: 'btn primary', onclick: () => saveSettings(Object.fromEntries(ctrls.map(([, c]) => [c.dataset.k, c.value]))) }, 'Lưu'));
   }
 

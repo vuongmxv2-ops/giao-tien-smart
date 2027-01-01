@@ -38,7 +38,7 @@ export async function render(el, app, params) {
     h('div', { class: 'grid c3' }, field('Từ ngày', fFrom), field('Đến ngày', fTo), field('Lớp', fClass)),
     h('div', { class: 'actions', style: 'margin:-2px 0 10px' }, h('button', { class: 'btn sm', type: 'button', onclick: useWeek }, 'Theo tuần đang chọn'), h('button', { class: 'btn sm', type: 'button', onclick: useMonth }, 'Tháng này')),
     btnGvcn,
-    h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Các bản ghi ĐÃ DUYỆT trong khoảng ngày. Cột: STT, Lớp, Họ và tên, Tuyên dương, Điểm cộng, Ngày tuyên dương, Vi phạm, Điểm trừ, Ngày vi phạm, Ghi chú; có dòng tổng và chỗ ký. Lỗi tập thể ghi "(Tập thể lớp)". Chọn một lớp → một tệp Excel; chọn tất cả → gói .zip mỗi lớp một tệp, kèm tệp tổng hợp nhiều trang.'),
+    h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Các bản ghi ĐÃ DUYỆT trong khoảng ngày. Cột: STT, Lớp, Họ và tên, Tuyên dương, Điểm cộng, Ngày tuyên dương, Vi phạm, Điểm trừ, Ngày vi phạm, Người ghi nhận (chỉ ghi chức danh), Ghi chú, Tổng điểm cộng trừ, Xếp thứ; có dòng tổng và phần ký ghi tên GVCN, Tổng phụ trách Đội. Xếp thứ lấy theo các tuần thi đua kết thúc trong khoảng ngày. Lỗi tập thể ghi "(Tập thể lớp)". Chọn một lớp → một tệp Excel; chọn tất cả → gói .zip mỗi lớp một tệp, kèm tệp tổng hợp nhiều trang.'),
     gvcnResult));
 
   // Gói ảnh minh chứng gửi về các lớp
