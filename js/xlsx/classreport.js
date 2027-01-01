@@ -2,12 +2,14 @@
  * Thống kê tuyên dương – vi phạm theo lớp (gửi GVCN).
  * Tự ghi tệp .xlsx (JSZip) để có khung, chữ đậm, màu tiêu đề và khổ in ngang – thư viện đọc Excel không ghi được định dạng.
  */
+// Tổng bề rộng ~148 ký tự = vừa khổ A4 ngang ở cỡ chữ thật (rộng hơn thì khi in Excel phải thu nhỏ chữ)
 const COLS = [
-  { t: 'STT', w: 5 }, { t: 'Lớp', w: 7 }, { t: 'Họ và tên', w: 24 }, { t: 'Tuyên dương', w: 28 }, { t: 'Điểm cộng tuyên dương', w: 11 },
-  { t: 'Ngày tuyên dương', w: 12 }, { t: 'Vi phạm', w: 30 }, { t: 'Điểm trừ vi phạm', w: 10 }, { t: 'Ngày vi phạm', w: 12 }, { t: 'Ghi chú', w: 26 }
+  { t: 'STT', w: 4.5 }, { t: 'Lớp', w: 5.5 }, { t: 'Họ và tên', w: 19 }, { t: 'Tuyên dương', w: 19 }, { t: 'Điểm cộng tuyên dương', w: 8 },
+  { t: 'Ngày tuyên dương', w: 11 }, { t: 'Vi phạm', w: 20 }, { t: 'Điểm trừ vi phạm', w: 8 }, { t: 'Ngày vi phạm', w: 11 }, { t: 'Người ghi nhận', w: 12 },
+  { t: 'Ghi chú', w: 15 }, { t: 'Tổng điểm cộng trừ', w: 8 }, { t: 'Xếp thứ', w: 6.5 }
 ];
 // Chỉ số kiểu ô (cellXfs) trong styles.xml bên dưới
-const S = { title: 1, sub: 2, head: 3, text: 4, center: 5, plus: 6, minus: 7, totalLabel: 8, totalNum: 9, foot: 10, footBold: 11 };
+const S = { title: 1, sub: 2, head: 3, text: 4, center: 5, plus: 6, minus: 7, totalLabel: 8, totalNum: 9, foot: 10, footBold: 11, rank: 12, totalPlus: 13, totalMinus: 14 };
 
 const vnDate = k => (k ? k.split('-').reverse().join('/') : '');
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
@@ -24,7 +26,7 @@ export function classRows(cls, items) {
   const rows = items.filter(i => i.class_id === cls.class_id).map((it, k) => {
     const praise = it.kind === 'CONG' || it.points > 0;
     const who = it.student_name || (it.collective ? '(Tập thể lớp)' : '');
-    return { stt: k + 1, lop: cls.name, who, praise, name: it.type_name, points: it.points, date: vnDate(it.date), note: noteOf(it) };
+    return { stt: k + 1, lop: cls.name, who, praise, name: it.type_name, points: it.points, date: vnDate(it.date), by: it.recorder || '', note: noteOf(it) };
   });
   const sumPlus = rows.filter(r => r.praise).reduce((s, r) => s + Number(r.points || 0), 0);
   const sumMinus = rows.filter(r => !r.praise).reduce((s, r) => s + Number(r.points || 0), 0);
@@ -49,7 +51,7 @@ function sheetXml(cls, data, meta) {
   span(row([[0, `THỐNG KÊ TUYÊN DƯƠNG – VI PHẠM LỚP ${cls.name}`, S.title]], 24), 0, last);
   span(row([[0, `Từ ngày ${vnDate(meta.from)} đến ngày ${vnDate(meta.to)}`, S.sub]]), 0, last);
   row([]);
-  row(COLS.map((c, i) => [i, c.t, S.head]), 48);
+  row(COLS.map((c, i) => [i, c.t, S.head]), 62);
   if (!data.rows.length) {
     span(row([[0, 'Không có tuyên dương hay vi phạm nào đã duyệt trong thời gian này.', S.center], ...COLS.slice(1).map((_, i) => [i + 1, '', S.center])]), 0, last);
   }
@@ -57,16 +59,20 @@ function sheetXml(cls, data, meta) {
     row([[0, r.stt, S.center], [1, r.lop, S.center], [2, r.who, S.text],
       [3, r.praise ? r.name : '', S.text], [4, r.praise ? r.points : '', S.plus], [5, r.praise ? r.date : '', S.center],
       [6, r.praise ? '' : r.name, S.text], [7, r.praise ? '' : r.points, S.minus], [8, r.praise ? '' : r.date, S.center],
-      [9, r.note, S.text]]);
+      [9, r.by, S.center], [10, r.note, S.text], [11, '', S.center], [12, '', S.center]]);
   }
   const t = row([[0, 'Tổng cộng', S.totalLabel], [1, '', S.totalLabel], [2, '', S.totalLabel],
-    [3, `${data.nPlus} lượt`, S.totalNum], [4, r2(data.sumPlus), S.plus], [5, '', S.totalNum],
-    [6, `${data.nMinus} lượt`, S.totalNum], [7, r2(data.sumMinus), S.minus], [8, '', S.totalNum], [9, '', S.totalNum]]);
+    [3, `${data.nPlus} lượt`, S.totalNum], [4, r2(data.sumPlus), S.totalPlus], [5, '', S.totalNum],
+    [6, `${data.nMinus} lượt`, S.totalNum], [7, r2(data.sumMinus), S.totalMinus], [8, '', S.totalNum], [9, '', S.totalNum], [10, '', S.totalNum],
+    [11, r2(data.sumPlus + data.sumMinus), S.totalNum], [12, cls.rank || '', cls.rank ? S.rank : S.totalNum]], 27);
   span(t, 0, 2);
   row([]);
   const d = new Date();
-  span(row([[6, `Giao Tiến, ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`, S.foot]]), 6, last);
-  span(row([[1, 'GIÁO VIÊN CHỦ NHIỆM', S.footBold], [6, 'TỔNG PHỤ TRÁCH ĐỘI', S.footBold]]), 6, last);
+  span(row([[7, `Giao Tiến, ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`, S.foot]]), 7, last);
+  span(row([[1, 'GIÁO VIÊN CHỦ NHIỆM', S.footBold], [7, 'TỔNG PHỤ TRÁCH ĐỘI', S.footBold]]), 7, last);
+  span(n, 1, 3);
+  for (let i = 0; i < 4; i++) row([]); // chừa chỗ ký
+  span(row([[1, cls.homeroom_name || '', S.footBold], [7, meta.tpt || '', S.footBold]]), 7, last);
   span(n, 1, 3);
 
   const cols = COLS.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w}" customWidth="1"/>`).join('');
@@ -86,7 +92,7 @@ ${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<merg
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<fonts count="7">
+<fonts count="8">
 <font><sz val="11"/><name val="Times New Roman"/></font>
 <font><b/><sz val="14"/><color rgb="FF0D47A1"/><name val="Times New Roman"/></font>
 <font><i/><sz val="11"/><name val="Times New Roman"/></font>
@@ -94,19 +100,22 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <font><b/><sz val="11"/><color rgb="FF1B5E20"/><name val="Times New Roman"/></font>
 <font><b/><sz val="11"/><color rgb="FFB71C1C"/><name val="Times New Roman"/></font>
 <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Times New Roman"/></font>
+<font><b/><sz val="18"/><color rgb="FFB71C1C"/><name val="Times New Roman"/></font>
 </fonts>
-<fills count="4">
+<fills count="5">
 <fill><patternFill patternType="none"/></fill>
 <fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/><bgColor indexed="64"/></patternFill></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFE8EFFF"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFFFEB3B"/><bgColor indexed="64"/></patternFill></fill>
 </fills>
-<borders count="2">
+<borders count="3">
 <border><left/><right/><top/><bottom/><diagonal/></border>
 <border><left style="thin"><color rgb="FF94A3B8"/></left><right style="thin"><color rgb="FF94A3B8"/></right><top style="thin"><color rgb="FF94A3B8"/></top><bottom style="thin"><color rgb="FF94A3B8"/></bottom><diagonal/></border>
+<border><left style="medium"><color rgb="FFB71C1C"/></left><right style="medium"><color rgb="FFB71C1C"/></right><top style="medium"><color rgb="FFB71C1C"/></top><bottom style="medium"><color rgb="FFB71C1C"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="12">
+<cellXfs count="15">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
@@ -119,6 +128,9 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
 <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="7" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="5" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -136,7 +148,7 @@ export async function buildClassWorkbook(classes, data) {
   const zip = new window.JSZip();
   const used = new Set();
   const sheets = classes.map((c, i) => ({ c, name: sheetName(c.name, used), file: `sheet${i + 1}.xml` }));
-  const meta = { school: data.school_name, from: data.from, to: data.to };
+  const meta = { school: data.school_name, from: data.from, to: data.to, tpt: data.tpt_name };
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
