@@ -38,7 +38,7 @@ export async function render(el, app, params) {
     h('div', { class: 'grid c3' }, field('Từ ngày', fFrom), field('Đến ngày', fTo), field('Lớp', fClass)),
     h('div', { class: 'actions', style: 'margin:-2px 0 10px' }, h('button', { class: 'btn sm', type: 'button', onclick: useWeek }, 'Theo tuần đang chọn'), h('button', { class: 'btn sm', type: 'button', onclick: useMonth }, 'Tháng này')),
     btnGvcn,
-    h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Các bản ghi ĐÃ DUYỆT trong khoảng ngày. Cột: STT, Lớp, Họ và tên, Tuyên dương, Điểm cộng, Ngày tuyên dương, Vi phạm, Điểm trừ, Ngày vi phạm, Người ghi nhận (chỉ ghi chức danh), Ghi chú, Tổng điểm cộng trừ, Xếp thứ; có dòng tổng và phần ký ghi tên GVCN, Tổng phụ trách Đội. Xếp thứ lấy theo các tuần thi đua kết thúc trong khoảng ngày. Lỗi tập thể ghi "(Tập thể lớp)". Chọn một lớp → một tệp Excel; chọn tất cả → gói .zip mỗi lớp một tệp, kèm tệp tổng hợp nhiều trang.'),
+    h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Các bản ghi ĐÃ DUYỆT trong khoảng ngày. Cột: STT, Lớp, Họ và tên, Tuyên dương, Điểm cộng, Ngày tuyên dương, Vi phạm, Điểm trừ, Ngày vi phạm, Người ghi nhận (chỉ ghi chức danh), Ghi chú, Tổng điểm cộng trừ, Xếp thứ; có dòng tổng và phần ký ghi tên GVCN, Tổng phụ trách Đội. Xếp thứ lấy theo các tuần thi đua kết thúc trong khoảng ngày. Lỗi tập thể ghi "(Tập thể lớp)". Chọn một lớp → một tệp Excel; chọn tất cả → gói .zip mỗi lớp một tệp, kèm tệp 00_TONG_HOP có các trang tổng hợp thi đua (trụ sở chính, phân hiệu, tất cả các lớp) ở đầu.'),
     gvcnResult));
 
   // Gói ảnh minh chứng gửi về các lớp
@@ -208,7 +208,7 @@ export async function render(el, app, params) {
     gvcnResult.replaceChildren(h('div', { class: 'notice' }, h('span', { class: 'spinner sm' }), ' Đang lấy dữ liệu đã duyệt…'));
     try {
       const data = await app.call('export.classReport', { from: fFrom.value, to: fTo.value, campus_id: fCampus.value, comp_group: fGroup.value, class_id: fClass.value }, { timeout: 120000 });
-      data.weeks = b.weeks; // tên tuần in trước dòng ngày
+      data.weeks = b.weeks; data.campuses = b.campuses; // tên tuần in trước dòng ngày; tên khu cho các trang tổng hợp
       const range = `${fFrom.value.slice(8, 10)}-${fFrom.value.slice(5, 7)}_den_${fTo.value.slice(8, 10)}-${fTo.value.slice(5, 7)}`;
       const count = c => data.items.filter(i => i.class_id === c.class_id).length;
       if (!data.classes.length) throw new Error('Không có lớp nào theo bộ lọc.');
@@ -219,7 +219,7 @@ export async function render(el, app, params) {
       } else {
         const zip = new JSZip();
         for (const c of data.classes) zip.file(`THONG_KE_LOP_${slug(c.name)}_${range}.xlsx`, await buildClassWorkbook([c], data));
-        zip.file(`00_TONG_HOP_TAT_CA_LOP_${range}.xlsx`, await buildClassWorkbook(data.classes, data));
+        zip.file(`00_TONG_HOP_TAT_CA_LOP_${range}.xlsx`, await buildClassWorkbook(data.classes, data, { summary: true }));
         blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
         filename = `THONG_KE_GUI_GVCN_${range}.zip`;
       }
