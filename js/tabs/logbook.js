@@ -118,6 +118,8 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false, 
     ln.badge = h('span', { class: preset.warn?.length ? 'badge yellow' : 'badge' }, preset.warn?.length ? '⚠ Kiểm tra' : preset.ai ? '🤖 Đối chiếu ảnh' : preset.voice ? '🎤 Kiểm tra lại' : preset.typeId ? 'Đã điền sẵn' : 'Dòng mới');
     ln.warnEl = h('div', { class: 'small', style: 'color:#92400e', hidden: !preset.warn?.length }, preset.warn?.length ? '⚠ ' + preset.warn.join(' · ') : '');
     if (preset.typeId) ln.type.value = preset.typeId;
+    // Bấm 'Thêm dòng' ở Sổ trực: giữ lỗi của dòng trước, ghi lại để nhận ra dòng thêm thừa chưa điền gì
+    else if (!praise && prev?.type.value) { ln.type.value = prev.type.value; ln.kept = { type: prev.type.value, cls: ln.cls.value, date: ln.date.value }; }
     ln.cls.addEventListener('change', async () => { ln.student.setItems(await studentsOf(ln.cls.value)); });
     if (ln.cls.value) studentsOf(ln.cls.value).then(items => { ln.student.setItems(items); if (preset.studentId) ln.student.value = preset.studentId; });
     ln.el = h('div', { class: 'lb-line' },
@@ -146,7 +148,8 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false, 
 
   /* ---------- NHẬP NHANH: gõ/đọc theo sổ → tự tách thành các dòng ---------- */
   const typeByCode = code => b.types.find(t => t.code === code);
-  const isBlank = ln => ln.state !== 'done' && !ln.type.value && !ln.student.value && !ln.note.value.trim();
+  const untouched = ln => !!ln.kept && ln.type.value === ln.kept.type && ln.cls.value === ln.kept.cls && ln.date.value === ln.kept.date && !ln.student.value && !ln.note.value.trim();
+  const isBlank = ln => ln.state !== 'done' && (untouched(ln) || (!ln.type.value && !ln.student.value && !ln.note.value.trim()));
   const quickText = h('textarea', { rows: 7, placeholder: 'Chép lại sổ, mỗi ý một dòng. Ví dụ:\nNgày 28/10/2026\nTrần Linh Nhi không sơ vin\nMai Phước Thiện, Lê Đăng Khoa không mũ\nNói chuyện: Cao Bảo Hân, Hoàng Dũng\nBuổi chiều\nXếp hàng muộn', style: 'font-size:15px' });
   const quickInfo = h('div', { class: 'small' });
   async function quickParse() {
@@ -405,6 +408,7 @@ export function renderLogbook(box, app, { recordable, campuses, praise = false, 
       if (!dk || dk > todayKey || dk < minKey) return toast(`Dòng ${lines.indexOf(ln) + 1}: ngày ${dk ? dk.split('-').reverse().join('/') : '(trống)'} ngoài thời gian được nhập (tuần thi đua hiện tại; T6, T7, CN được nhập bù tuần trước). Sửa ngày hoặc bỏ dòng.`, 'err', 7000);
       if (!ln.cls.value) return toast(`Dòng ${lines.indexOf(ln) + 1}: chọn lớp.`, 'err');
       if (!ln.type.value) return toast(`Dòng ${lines.indexOf(ln) + 1}: chọn lỗi hoặc nội dung tuyên dương.`, 'err');
+      if (untouched(ln)) return toast(`Dòng ${lines.indexOf(ln) + 1}: chọn học sinh hoặc bỏ dòng này. Nếu là lỗi tập thể, ghi rõ ở ô Ghi chú.`, 'err', 7000);
       if (Date.parse(occurredAt(ln)) > Date.now() + 60000) return toast(`Dòng ${lines.indexOf(ln) + 1}: giờ không được ở tương lai.`, 'err');
     }
     busy = true; sendBtn.disabled = true;
