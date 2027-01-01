@@ -11,6 +11,16 @@ const COLS = [
 // Chỉ số kiểu ô (cellXfs) trong styles.xml bên dưới
 const S = { title: 1, sub: 2, head: 3, text: 4, center: 5, plus: 6, minus: 7, totalLabel: 8, totalNum: 9, foot: 10, footBold: 11, rank: 12, totalPlus: 13, totalMinus: 14 };
 
+// Chức danh viết tắt cho gọn cột Người ghi nhận
+const SHORT_ROLE = { 'Ban chỉ huy Liên đội': 'BCHLĐ', 'Tổng phụ trách Đội': 'TPT' };
+
+/** "Tuần 16" hoặc "Tuần 14 đến 17": các tuần học có ngày nằm trong khoảng báo cáo; không có tuần nào → trống. */
+export function weekLabel(weeks, from, to) {
+  const nos = (weeks || []).filter(w => w.start_date <= to && w.end_date >= from).map(w => Number(w.week_no)).sort((a, b) => a - b);
+  if (!nos.length) return '';
+  return nos.length === 1 ? `Tuần ${nos[0]}` : `Tuần ${nos[0]} đến ${nos[nos.length - 1]}`;
+}
+
 const vnDate = k => (k ? k.split('-').reverse().join('/') : '');
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 const colL = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
@@ -26,7 +36,7 @@ export function classRows(cls, items) {
   const rows = items.filter(i => i.class_id === cls.class_id).map((it, k) => {
     const praise = it.kind === 'CONG' || it.points > 0;
     const who = it.student_name || (it.collective ? '(Tập thể lớp)' : '');
-    return { stt: k + 1, lop: cls.name, who, praise, name: it.type_name, points: it.points, date: vnDate(it.date), by: it.recorder || '', note: noteOf(it) };
+    return { stt: k + 1, lop: cls.name, who, praise, name: it.type_name, points: it.points, date: vnDate(it.date), by: SHORT_ROLE[it.recorder] || it.recorder || '', note: noteOf(it) };
   });
   const sumPlus = rows.filter(r => r.praise).reduce((s, r) => s + Number(r.points || 0), 0);
   const sumMinus = rows.filter(r => !r.praise).reduce((s, r) => s + Number(r.points || 0), 0);
@@ -49,7 +59,7 @@ function sheetXml(cls, data, meta) {
 
   span(row([[0, 'LIÊN ĐỘI ' + (meta.school || 'TRƯỜNG THCS GIAO TIẾN').toUpperCase(), S.sub]]), 0, last);
   span(row([[0, `THỐNG KÊ TUYÊN DƯƠNG – VI PHẠM LỚP ${cls.name}`, S.title]], 24), 0, last);
-  span(row([[0, `Từ ngày ${vnDate(meta.from)} đến ngày ${vnDate(meta.to)}`, S.sub]]), 0, last);
+  span(row([[0, `${meta.week ? meta.week + ' – ' : ''}Từ ngày ${vnDate(meta.from)} đến ngày ${vnDate(meta.to)}`, S.sub]]), 0, last);
   row([]);
   row(COLS.map((c, i) => [i, c.t, S.head]), 62);
   if (!data.rows.length) {
@@ -148,7 +158,7 @@ export async function buildClassWorkbook(classes, data) {
   const zip = new window.JSZip();
   const used = new Set();
   const sheets = classes.map((c, i) => ({ c, name: sheetName(c.name, used), file: `sheet${i + 1}.xml` }));
-  const meta = { school: data.school_name, from: data.from, to: data.to, tpt: data.tpt_name };
+  const meta = { school: data.school_name, from: data.from, to: data.to, tpt: data.tpt_name, week: weekLabel(data.weeks, data.from, data.to) };
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
