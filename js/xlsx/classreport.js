@@ -9,7 +9,7 @@ const COLS = [
   { t: 'Ghi chú', w: 15 }, { t: 'Tổng điểm cộng trừ', w: 8 }, { t: 'Xếp thứ', w: 6.5 }
 ];
 // Chỉ số kiểu ô (cellXfs) trong styles.xml bên dưới
-const S = { title: 1, sub: 2, head: 3, text: 4, center: 5, plus: 6, minus: 7, totalLabel: 8, totalNum: 9, foot: 10, footBold: 11, rank: 12, totalPlus: 13, totalMinus: 14 };
+const S = { title: 1, sub: 2, head: 3, text: 4, center: 5, plus: 6, minus: 7, totalLabel: 8, totalNum: 9, foot: 10, footBold: 11, rank: 12, totalPlus: 13, totalMinus: 14, rankSmall: 15 };
 
 // Chức danh viết tắt cho gọn cột Người ghi nhận
 const SHORT_ROLE = { 'Ban chỉ huy Liên đội': 'BCHLĐ', 'Tổng phụ trách Đội': 'TPT' };
@@ -49,42 +49,83 @@ function cell(ref, v, s) {
   return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
 }
 
-function sheetXml(cls, data, meta) {
-  const r2 = x => Math.round(x * 100) / 100;
-  const rows = [], merges = [];
-  let n = 0;
-  const row = (cells, ht) => { n++; rows.push(`<row r="${n}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.map(([c, v, s]) => cell(colL(c) + n, v, s)).join('')}</row>`); return n; };
-  const span = (r, c1, c2) => merges.push(`${colL(c1)}${r}:${colL(c2)}${r}`);
-  const last = COLS.length - 1;
+const r2 = x => Math.round(x * 100) / 100;
+const last = COLS.length - 1;
 
+/** Khung chung của một trang tính: 5 dòng đầu (trường, tiêu đề, tuần – ngày, dòng trống, tiêu đề cột) + bộ thêm dòng / gộp ô. */
+function startSheet(title, meta, extra) {
+  const rows = [], merges = [];
+  const row = (cells, ht) => { const n = rows.length + 1; rows.push(`<row r="${n}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.map(([c, v, s]) => cell(colL(c) + n, v, s)).join('')}</row>`); return n; };
+  const span = (r, c1, c2) => merges.push(`${colL(c1)}${r}:${colL(c2)}${r}`);
   span(row([[0, 'LIÊN ĐỘI ' + (meta.school || 'TRƯỜNG THCS GIAO TIẾN').toUpperCase(), S.sub]]), 0, last);
-  span(row([[0, `THỐNG KÊ TUYÊN DƯƠNG – VI PHẠM LỚP ${cls.name}`, S.title]], 24), 0, last);
-  span(row([[0, `${meta.week ? meta.week + ' – ' : ''}Từ ngày ${vnDate(meta.from)} đến ngày ${vnDate(meta.to)}`, S.sub]]), 0, last);
+  span(row([[0, title, S.title]], 24), 0, last);
+  span(row([[0, `${meta.week ? meta.week + ' – ' : ''}Từ ngày ${vnDate(meta.from)} đến ngày ${vnDate(meta.to)}${extra || ''}`, S.sub]]), 0, last);
   row([]);
   row(COLS.map((c, i) => [i, c.t, S.head]), 62);
+  return { rows, merges, row, span };
+}
+
+const itemCells = r => [[0, r.stt, S.center], [1, r.lop, S.center], [2, r.who, S.text],
+  [3, r.praise ? r.name : '', S.text], [4, r.praise ? r.points : '', S.plus], [5, r.praise ? r.date : '', S.center],
+  [6, r.praise ? '' : r.name, S.text], [7, r.praise ? '' : r.points, S.minus], [8, r.praise ? '' : r.date, S.center],
+  [9, r.by, S.center], [10, r.note, S.text], [11, '', S.center], [12, '', S.center]];
+
+const totalCells = (label, d, rank, rankStyle) => [[0, label, S.totalLabel], [1, '', S.totalLabel], [2, '', S.totalLabel],
+  [3, `${d.nPlus} lượt`, S.totalNum], [4, r2(d.sumPlus), S.totalPlus], [5, '', S.totalNum],
+  [6, `${d.nMinus} lượt`, S.totalNum], [7, r2(d.sumMinus), S.totalMinus], [8, '', S.totalNum], [9, '', S.totalNum], [10, '', S.totalNum],
+  [11, r2(d.sumPlus + d.sumMinus), S.totalNum], [12, rank || '', rank ? rankStyle : S.totalNum]];
+
+const signDate = () => { const d = new Date(); return `Giao Tiến, ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`; };
+
+/** Thứ tự lớp: 6A1, 6A2 … 6B1 … 7A1 … 9B3. */
+export const byClassName = (a, b) => String(a.name).localeCompare(String(b.name), 'vi', { numeric: true });
+
+/** Trang tổng hợp nhiều lớp: đủ mọi lượt tuyên dương, vi phạm theo thứ tự lớp; cuối mỗi lớp là dòng cộng điểm và xếp thứ. */
+function summaryXml(title, classes, items, meta, extra) {
+  const { rows, merges, row, span } = startSheet(title, meta, extra);
+  const sum = { nPlus: 0, nMinus: 0, sumPlus: 0, sumMinus: 0 };
+  let stt = 0;
+  for (const c of classes) {
+    const d = classRows(c, items);
+    for (const r of d.rows) row(itemCells({ ...r, stt: ++stt }));
+    span(row(totalCells('Cộng lớp ' + c.name, d, c.rank, S.rankSmall), 20), 0, 2);
+    for (const k of Object.keys(sum)) sum[k] += d[k];
+  }
+  span(row(totalCells(`Tổng cộng ${classes.length} lớp`, sum), 27), 0, 2);
+  row([]);
+  span(row([[7, signDate(), S.foot]]), 7, last);
+  span(row([[7, 'TỔNG PHỤ TRÁCH ĐỘI', S.footBold]]), 7, last);
+  for (let i = 0; i < 4; i++) row([]);
+  span(row([[7, meta.tpt || '', S.footBold]]), 7, last);
+  return sheetDoc(rows, merges);
+}
+
+/** Các trang tổng hợp đặt đầu tệp: từng khu, rồi tất cả các lớp (chỉ khi có từ hai khu trở lên). */
+function summarySheets(classes, data, meta) {
+  const list = (data.campuses || []).map((c, i) => ({ label: /phân hiệu/i.test(c.name) ? 'Phân hiệu' : i === 0 ? 'Trụ sở chính' : c.name, classes: classes.filter(x => x.campus_id === c.campus_id) })).filter(g => g.classes.length);
+  const out = list.map(g => ({ name: 'TH ' + g.label, xml: summaryXml(`TỔNG HỢP THI ĐUA CÁC LỚP ${g.label.toUpperCase()}`, g.classes, data.items, meta) }));
+  if (list.length !== 1) out.push({ name: `TH ${classes.length} lớp`, xml: summaryXml(`TỔNG HỢP THI ĐUA ${classes.length} LỚP TOÀN TRƯỜNG`, classes, data.items, meta, list.length ? ' (mỗi khu xếp thứ riêng)' : '') });
+  return out;
+}
+
+function sheetXml(cls, data, meta) {
+  const { rows, merges, row, span } = startSheet(`THỐNG KÊ TUYÊN DƯƠNG – VI PHẠM LỚP ${cls.name}`, meta);
   if (!data.rows.length) {
     span(row([[0, 'Không có tuyên dương hay vi phạm nào đã duyệt trong thời gian này.', S.center], ...COLS.slice(1).map((_, i) => [i + 1, '', S.center])]), 0, last);
   }
-  for (const r of data.rows) {
-    row([[0, r.stt, S.center], [1, r.lop, S.center], [2, r.who, S.text],
-      [3, r.praise ? r.name : '', S.text], [4, r.praise ? r.points : '', S.plus], [5, r.praise ? r.date : '', S.center],
-      [6, r.praise ? '' : r.name, S.text], [7, r.praise ? '' : r.points, S.minus], [8, r.praise ? '' : r.date, S.center],
-      [9, r.by, S.center], [10, r.note, S.text], [11, '', S.center], [12, '', S.center]]);
-  }
-  const t = row([[0, 'Tổng cộng', S.totalLabel], [1, '', S.totalLabel], [2, '', S.totalLabel],
-    [3, `${data.nPlus} lượt`, S.totalNum], [4, r2(data.sumPlus), S.totalPlus], [5, '', S.totalNum],
-    [6, `${data.nMinus} lượt`, S.totalNum], [7, r2(data.sumMinus), S.totalMinus], [8, '', S.totalNum], [9, '', S.totalNum], [10, '', S.totalNum],
-    [11, r2(data.sumPlus + data.sumMinus), S.totalNum], [12, cls.rank || '', cls.rank ? S.rank : S.totalNum]], 27);
-  span(t, 0, 2);
+  for (const r of data.rows) row(itemCells(r));
+  span(row(totalCells('Tổng cộng', data, cls.rank, S.rank), 27), 0, 2);
   row([]);
-  const d = new Date();
-  span(row([[7, `Giao Tiến, ngày ${d.getDate()} tháng ${d.getMonth() + 1} năm ${d.getFullYear()}`, S.foot]]), 7, last);
+  span(row([[7, signDate(), S.foot]]), 7, last);
   span(row([[1, 'GIÁO VIÊN CHỦ NHIỆM', S.footBold], [7, 'TỔNG PHỤ TRÁCH ĐỘI', S.footBold]]), 7, last);
-  span(n, 1, 3);
+  span(rows.length, 1, 3);
   for (let i = 0; i < 4; i++) row([]); // chừa chỗ ký
   span(row([[1, cls.homeroom_name || '', S.footBold], [7, meta.tpt || '', S.footBold]]), 7, last);
-  span(n, 1, 3);
+  span(rows.length, 1, 3);
+  return sheetDoc(rows, merges);
+}
 
+function sheetDoc(rows, merges) {
   const cols = COLS.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.w}" customWidth="1"/>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -125,7 +166,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <border><left style="medium"><color rgb="FFB71C1C"/></left><right style="medium"><color rgb="FFB71C1C"/></right><top style="medium"><color rgb="FFB71C1C"/></top><bottom style="medium"><color rgb="FFB71C1C"/></bottom><diagonal/></border>
 </borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="15">
+<cellXfs count="16">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
@@ -141,6 +182,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xf numFmtId="0" fontId="7" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 <xf numFmtId="0" fontId="5" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="5" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -153,12 +195,14 @@ function sheetName(name, used) {
   return s;
 }
 
-/** Tạo tệp .xlsx gồm một trang tính cho mỗi lớp trong danh sách. */
-export async function buildClassWorkbook(classes, data) {
+/** Tạo tệp .xlsx gồm một trang tính cho mỗi lớp trong danh sách; summary = true: thêm các trang tổng hợp ở đầu tệp. */
+export async function buildClassWorkbook(classes, data, { summary = false } = {}) {
   const zip = new window.JSZip();
   const used = new Set();
-  const sheets = classes.map((c, i) => ({ c, name: sheetName(c.name, used), file: `sheet${i + 1}.xml` }));
   const meta = { school: data.school_name, from: data.from, to: data.to, tpt: data.tpt_name, week: weekLabel(data.weeks, data.from, data.to) };
+  const list = summary ? [...classes].sort(byClassName) : classes;
+  const sheets = [...(summary ? summarySheets(list, data, meta) : []), ...list.map(c => ({ name: c.name, xml: sheetXml(c, classRows(c, data.items), meta) }))]
+    .map((s, i) => ({ xml: s.xml, name: sheetName(s.name, used), file: `sheet${i + 1}.xml` }));
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
@@ -179,6 +223,6 @@ ${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.open
 <Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`);
   zip.file('xl/styles.xml', STYLES);
-  for (const s of sheets) zip.file('xl/worksheets/' + s.file, sheetXml(s.c, classRows(s.c, data.items), meta));
+  for (const s of sheets) zip.file('xl/worksheets/' + s.file, s.xml);
   return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' });
 }
