@@ -208,6 +208,7 @@ export async function render(el, app, params) {
     gvcnResult.replaceChildren(h('div', { class: 'notice' }, h('span', { class: 'spinner sm' }), ' Đang lấy dữ liệu đã duyệt…'));
     try {
       const data = await app.call('export.classReport', { from: fFrom.value, to: fTo.value, campus_id: fCampus.value, comp_group: fGroup.value, class_id: fClass.value }, { timeout: 120000 });
+      data.weeks = b.weeks; // tên tuần in trước dòng ngày
       const range = `${fFrom.value.slice(8, 10)}-${fFrom.value.slice(5, 7)}_den_${fTo.value.slice(8, 10)}-${fTo.value.slice(5, 7)}`;
       const count = c => data.items.filter(i => i.class_id === c.class_id).length;
       if (!data.classes.length) throw new Error('Không có lớp nào theo bộ lọc.');
