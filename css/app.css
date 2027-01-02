@@ -124,6 +124,10 @@ main { flex: 1; min-width: 0; padding: 16px 16px calc(var(--nav-h) + 28px); max-
 .btn.red { background: linear-gradient(120deg, #b91c1c, #ef4444); color: #fff; border-color: transparent; box-shadow: 0 6px 16px -6px rgba(220,38,38,.5); }
 .btn.yellow { background: linear-gradient(120deg, #f59e0b, #fbbf24); color: #3b2a00; border-color: transparent; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--blue); box-shadow: none; }
+.btn.tpl { border: 2px solid var(--ink); color: var(--blue); background: var(--card); }
+.dl-box { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px 14px; border: 1px solid var(--blue-m); border-radius: var(--radius-s); background: var(--blue-l); overflow-wrap: anywhere; }
+.dl-box.ok { border-color: var(--green); background: var(--green-l); } .dl-box.err { border-color: var(--red); background: var(--red-l); }
+.dl-box .dl-ic { font-size: 20px; font-weight: 700; color: var(--green); } .dl-box.err .dl-ic { color: var(--red); }
 .btn.sm { padding: 5px 11px; min-height: 34px; font-size: 13px; border-radius: 10px; }
 .btn.block { width: 100%; }
 .btn-hero {
