@@ -1,9 +1,28 @@
-import { h, options, field, toast, loading, errorBox, table, badge, fmtDate, fmtDateTime, signed, modal, readSheetFile, mapColumns, askReason } from '../ui.js';
+import { h, options, field, toast, loading, errorBox, table, badge, fmtDate, fmtDateTime, signed, modal, readSheetFile, mapColumns, askReason, download } from '../ui.js';
 
 export const CLASS_COLS = { name: ['Lớp', 'Tên lớp', 'name'], grade: ['Khối', 'grade'], campus_code: ['Cơ sở', 'Mã cơ sở', 'campus_code', 'campus'],
   homeroom_name: ['GVCN', 'Giáo viên chủ nhiệm', 'homeroom_name'], homeroom_email: ['Email GVCN', 'homeroom_email', 'Email'], sort_order: ['STT', 'Thứ tự', 'sort_order'], comp_group: ['Nhóm thi đua', 'Nhóm', 'comp_group'] };
 export const STUDENT_COLS = { student_code: ['Mã học sinh', 'Mã HS', 'student_code', 'Mã định danh'], full_name: ['Họ và tên', 'Họ tên', 'full_name'], class_name: ['Lớp', 'class_name'], status: ['Tình trạng', 'Trạng thái', 'status'] };
 const ST_LABEL = { DANG_HOC: 'Đang học', CHUYEN_DI: 'Chuyển đi', NGHI_HOC: 'Nghỉ học', BAO_LUU: 'Bảo lưu' };
+
+/** Tải tệp mẫu Excel, hiện khung tải về (đang tải → đã tải / lỗi) trong box. */
+async function downloadTemplate(btn, file, box) {
+  const show = (cls, ...kids) => box.replaceChildren(h('div', { class: 'dl-box ' + cls }, ...kids));
+  btn.disabled = true;
+  show('', h('span', { class: 'spinner sm' }), h('div', {}, h('b', {}, 'Đang tải về…'), h('div', { class: 'small muted' }, file)));
+  try {
+    const [blob] = await Promise.all([
+      fetch('templates/' + file).then(r => { if (!r.ok) throw new Error(); return r.blob(); }),
+      new Promise(r => setTimeout(r, 500))]);
+    // Mất mạng có thể nhận nhầm trang web thay cho tệp: tệp Excel luôn bắt đầu bằng "PK"
+    if (await blob.slice(0, 2).text() !== 'PK') throw new Error();
+    download(blob, file);
+    show('ok', h('span', { class: 'dl-ic' }, '⬇'), h('div', {}, h('b', {}, 'Đã tải về: ' + file),
+      h('div', { class: 'small muted' }, Math.ceil(blob.size / 1024) + ' KB · Xem trong thư mục Tải xuống (Downloads) của máy.')));
+  } catch {
+    show('err', h('span', { class: 'dl-ic' }, '!'), h('div', {}, h('b', {}, 'Chưa tải được tệp mẫu'), h('div', { class: 'small muted' }, 'Kiểm tra mạng rồi nhấn lại.')));
+  } finally { btn.disabled = false; }
+}
 
 /** TAB 8 – HỒ SƠ LỚP – HỌC SINH. GVCN chỉ thấy học sinh lớp mình (backend lọc). */
 export async function render(el, app) {
@@ -13,9 +32,11 @@ export async function render(el, app) {
     const ci = h('input', { type: 'file', accept: '.xlsx,.xls,.csv', hidden: true }), si = h('input', { type: 'file', accept: '.xlsx,.xls,.csv', hidden: true });
     ci.addEventListener('change', () => importFile(ci, 'class'));
     si.addEventListener('change', () => importFile(si, 'student'));
+    const dl = h('div', { role: 'status', 'aria-live': 'polite' });
+    const tplButton = (label, file) => h('button', { class: 'btn tpl', onclick: e => downloadTemplate(e.currentTarget, file, dl) }, label);
     el.append(h('div', { class: 'card' }, h('h2', {}, '📥 Nhập dữ liệu từ Excel'),
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => ci.click() }, 'Nhập danh sách lớp'), h('button', { class: 'btn primary', onclick: () => si.click() }, 'Nhập danh sách học sinh'),
-        h('a', { class: 'btn ghost', href: 'templates/mau_danh_sach_lop.xlsx', download: '' }, 'Tải mẫu lớp'), h('a', { class: 'btn ghost', href: 'templates/mau_danh_sach_hoc_sinh.xlsx', download: '' }, 'Tải mẫu học sinh')), ci, si,
+        tplButton('Tải mẫu lớp', 'mau_danh_sach_lop.xlsx'), tplButton('Tải mẫu học sinh', 'mau_danh_sach_hoc_sinh.xlsx')), dl, ci, si,
       h('div', { class: 'small muted' }, 'Chỉ lưu: mã học sinh, họ tên, lớp, tình trạng học tập. Không nhập ngày sinh, địa chỉ, số điện thoại.')));
   }
   const fClass = h('select', {}, options(classes, { value: 'class_id', label: c => `${c.name} – ${app.campusName(c.campus_id)}`, empty: classes.length > 1 ? '— Chọn lớp —' : undefined }));
