@@ -173,6 +173,18 @@ export function options(list, { value = 'value', label = 'label', selected, empt
   return out;
 }
 
+/**
+ * Ô chọn cơ sở: cơ sở chính lên đầu và là mặc định, "Toàn trường" xuống cuối.
+ * Người chỉ phụ trách cơ sở khác thì mặc định là cơ sở của họ. selected: '' = Toàn trường, bỏ trống = mặc định.
+ */
+export function campusOptions(app, { all = 'Toàn trường', selected } = {}) {
+  const b = app.boot, u = app.user, sub = c => /phân hiệu/i.test(c.name) ? 1 : 0;
+  const list = [...b.campuses].sort((x, y) => sub(x) - sub(y));
+  const mine = u.allScope || u.perms.includes('*') ? list
+    : list.filter(c => u.campusIds.includes(c.campus_id) || b.classes.some(k => k.campus_id === c.campus_id && u.classIds.includes(k.class_id)));
+  const def = selected ?? (mine[0] || list[0])?.campus_id;
+  return options([...list, { campus_id: '', name: all }], { value: 'campus_id', label: 'name', selected: def });
+}
 export function field(label, input, hint) { return h('label', { class: 'f' }, h('span', {}, label), input, hint ? h('div', { class: 'small muted' }, hint) : ''); }
 
 /** Bảng dữ liệu. cols: [{label, key | render(row), num:true, cls}] */
