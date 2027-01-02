@@ -185,6 +185,15 @@ export function campusOptions(app, { all = 'Toàn trường', selected } = {}) {
   const def = selected ?? (mine[0] || list[0])?.campus_id;
   return options([...list, { campus_id: '', name: all }], { value: 'campus_id', label: 'name', selected: def });
 }
+/** Các tháng của năm học (giá trị 'YYYY-MM'), từ tháng đầu năm đến tháng hiện tại; future: đến hết năm học. Mặc định tháng hiện tại. */
+export function monthOptions(app, { future = false, empty } = {}) {
+  const now = (app.boot.today || todayKey()).slice(0, 7), ks = app.boot.weeks.flatMap(w => [w.start_date.slice(0, 7), w.end_date.slice(0, 7)]).sort();
+  const last = future && ks.length && ks[ks.length - 1] > now ? ks[ks.length - 1] : now, list = [];
+  for (let m = ks.length && ks[0] < now ? ks[0] : now; m <= last; m = addDays(m + '-01', 32).slice(0, 7)) list.push({ value: m, label: `Tháng ${+m.slice(5)}/${m.slice(0, 4)}` });
+  return options(list, { selected: empty === undefined ? now : undefined, empty });
+}
+/** Ngày đầu và ngày cuối của tháng 'YYYY-MM'. */
+export const monthRange = m => ({ from: m + '-01', to: addDays(addDays(m + '-01', 32).slice(0, 7) + '-01', -1) });
 export function field(label, input, hint) { return h('label', { class: 'f' }, h('span', {}, label), input, hint ? h('div', { class: 'small muted' }, hint) : ''); }
 
 /** Bảng dữ liệu. cols: [{label, key | render(row), num:true, cls}] */
