@@ -1,10 +1,10 @@
-import { h, options, field, toast, loading, errorBox, badge, fmtDate, wdShort, signed, askReason, modal, table, fmtDateTime } from '../ui.js';
+import { h, campusOptions, options, field, toast, loading, errorBox, badge, fmtDate, wdShort, signed, askReason, modal, table, fmtDateTime } from '../ui.js';
 
 /** TAB 6 – BẢNG ĐIỂM THI ĐUA (chu kỳ thứ Sáu → thứ Năm) */
 export async function render(el, app, params) {
   const b = app.boot;
   const fWeek = h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w) + (w.status === 'LOCKED' ? ' 🔒' : ''), selected: params.week_id || b.current_week?.week_id }));
-  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường' }));
+  const fCampus = h('select', {}, campusOptions(app));
   const fGrade = h('select', {}, options([6, 7, 8, 9].map(g => ({ value: g, label: 'Khối ' + g })), { empty: 'Tất cả khối' }));
   const fGroup = h('select', {}, options(app.groups(), { empty: 'Tất cả nhóm thi đua' }));
   el.append(h('div', { class: 'filters' }, field('Tuần', fWeek), field('Nhóm thi đua', fGroup), field('Cơ sở', fCampus), field('Khối', fGrade)));

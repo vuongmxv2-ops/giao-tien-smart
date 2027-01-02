@@ -1,4 +1,4 @@
-import { h, options, field, toast, loading, errorBox, table, fmtDate, fmtDateTime, signed, modal, lib, download, devNote, fold } from '../ui.js';
+import { h, campusOptions, options, field, toast, loading, errorBox, table, fmtDate, fmtDateTime, signed, modal, lib, download, devNote, fold } from '../ui.js';
 import { chart } from '../charts.js';
 
 /** TAB 9 – THỐNG KÊ – BÁO CÁO AI */
@@ -7,7 +7,7 @@ export async function render(el, app) {
   const fRange = h('select', {}, options([{ value: 'week', label: 'Tuần' }, { value: 'month', label: 'Tháng này' }, { value: 'semester', label: 'Học kỳ' }, { value: 'year', label: 'Năm học' }]));
   const fWeek = h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w), selected: b.current_week?.week_id }));
   const fSem = h('select', {}, options([{ value: 1, label: 'Học kỳ I' }, { value: 2, label: 'Học kỳ II' }]));
-  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường' }));
+  const fCampus = h('select', {}, campusOptions(app));
   const fGrade = h('select', {}, options([6, 7, 8, 9].map(g => ({ value: g, label: 'Khối ' + g })), { empty: 'Tất cả khối' }));
   const wF = field('Tuần', fWeek), sF = field('Học kỳ', fSem);
   el.append(h('div', { class: 'filters' }, field('Khoảng', fRange), wF, sF, field('Cơ sở', fCampus), field('Khối', fGrade)));

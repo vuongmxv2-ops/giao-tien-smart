@@ -1,4 +1,4 @@
-import { h, options, field, loading, errorBox, table, todayKey } from '../ui.js';
+import { h, campusOptions, options, field, loading, errorBox, table, todayKey } from '../ui.js';
 import { chart } from '../charts.js';
 import { tieLabel } from './scores.js';
 
@@ -9,7 +9,7 @@ export async function render(el, app) {
   const fWeek = h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w), selected: b.current_week?.week_id }));
   const fMonth = h('input', { type: 'month', value: todayKey().substr(0, 7) });
   const fSem = h('select', {}, options([{ value: 1, label: 'Học kỳ I' }, { value: 2, label: 'Học kỳ II' }], { selected: b.current_week?.semester }));
-  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường' }));
+  const fCampus = h('select', {}, campusOptions(app));
   const fGrade = h('select', {}, options([6, 7, 8, 9].map(g => ({ value: g, label: 'Khối ' + g })), { empty: 'Tất cả khối' }));
   const fGroup = h('select', {}, options(app.groups(), { empty: 'Tất cả nhóm thi đua' }));
   const wF = field('Tuần', fWeek), mF = field('Tháng', fMonth), sF = field('Học kỳ', fSem);

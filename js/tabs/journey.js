@@ -2,7 +2,8 @@ import { h, esc, options, field, loading, errorBox, table, fmtDate, fmtDateTime,
 
 const ST = { DANG_LAM: ['Đang làm', 'blue'], KEO_DAI: ['Kéo dài (tái phạm)', 'yellow'], HOAN_THANH: ['Hoàn thành', 'green'], DA_HUY: ['Đã hủy', ''] };
 const stBadge = s => h('span', { class: 'badge ' + (ST[s] || ['', ''])[1] }, (ST[s] || [s])[0]);
-const TRACKS = [{ id: 'MU_DONG_PHUC', name: 'Mũ và đồng phục' }, { id: 'DANH_NHAU', name: 'Đánh nhau, bắt nạt' }, { id: 'HUT_THUOC', name: 'Hút thuốc lá' }];
+// Loại đầu tiên là mặc định khi mở mục
+const TRACKS = [{ id: 'DANH_NHAU', name: 'Đánh nhau, bắt nạt' }, { id: 'MU_DONG_PHUC', name: 'Mũ và đồng phục' },{ id: 'HUT_THUOC', name: 'Hút thuốc lá' }];
 const codeText = c => String(c || '').replace(/^(.{4})(.{4})$/, '$1-$2');
 
 /** Địa chỉ trang học sinh: cùng thư mục với ứng dụng, /hanhtrinh/?m=MÃ */
@@ -51,7 +52,8 @@ export async function render(el, app) {
       // Máy chủ có thêm loại hành trình mới → cập nhật ô chọn
       if (r.tracks && r.tracks.length !== fTrack.options.length) {
         const cur = fTrack.value;
-        fTrack.replaceChildren(...options(r.tracks, { value: 'id', label: 'name' }));
+        const pos = t => { const i = TRACKS.findIndex(x => x.id === t.id); return i < 0 ? TRACKS.length : i; };
+        fTrack.replaceChildren(...options([...r.tracks].sort((x, y) => pos(x) - pos(y)),{ value: 'id', label: 'name' }));
         fTrack.value = cur;
       }
       draw();

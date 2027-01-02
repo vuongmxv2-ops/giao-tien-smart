@@ -1,4 +1,4 @@
-import { h, options, field, toast, loading, errorBox, badge, fmtDateTime, signed, askReason, modal, b64ToBlob, nowLocalInput, searchSelect, dateTime24 } from '../ui.js';
+import { h, campusOptions, options, field, toast, loading, errorBox, badge, fmtDateTime, signed, askReason, modal, b64ToBlob, nowLocalInput, searchSelect, dateTime24 } from '../ui.js';
 import { viewEvidence } from './record.js';
 import { thumbUrl } from '../thumbs.js';
 
@@ -7,8 +7,11 @@ export async function render(el, app) {
   const b = app.boot;
   const fStatus = h('select', {}, options([{ value: 'pending', label: 'Chờ duyệt + cần bổ sung' }, { value: 'CHO_DUYET', label: 'Chỉ chờ duyệt' }, { value: 'DA_DUYET', label: 'Đã duyệt (để sửa/hủy duyệt nhầm)' }, { value: 'BAC_BO', label: 'Đã bác bỏ' }]));
   const fWeek = h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w) + (w.status === 'LOCKED' ? ' 🔒' : ''), empty: 'Tất cả tuần' }));
-  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường' }));
-  const fClass = h('select', {}, options(b.classes, { value: 'class_id', label: 'name', empty: 'Tất cả lớp' }));
+  const fCampus = h('select', {}, campusOptions(app));
+  const fClass = h('select');
+  // Chỉ liệt kê lớp của cơ sở đang chọn (chọn lớp cơ sở khác sẽ ra danh sách trống)
+  const fillClass = () => fClass.replaceChildren(...options(b.classes.filter(c => !fCampus.value || c.campus_id === fCampus.value), { value: 'class_id', label: 'name', empty: 'Tất cả lớp', selected: fClass.value }));
+  fillClass(); fCampus.addEventListener('change', fillClass);
   // Mục: tất cả / vi phạm / tuyên dương (lọc theo loại cộng/trừ của nội dung)
   let kindFilter = '';
   const kSeg = h('div', { class: 'seg mode-seg kind-seg' });

@@ -1,4 +1,4 @@
-import { h, options, field, loading, errorBox, table, badge, fmtDateTime, fmtDate, signed, modal, download, toast, confirmBox } from '../ui.js';
+import { h, campusOptions, options, field, loading, errorBox, table, badge, fmtDateTime, fmtDate, signed, modal, download, toast, confirmBox } from '../ui.js';
 import { viewEvidence } from './record.js';
 
 const PAGE = 500;       // máy chủ trả tối đa 500 bản ghi một lần
@@ -25,7 +25,7 @@ export async function render(el, app) {
   const periods = [...sems.map(s => ({ value: 'HK' + s, label: 'Học kỳ ' + s })), { value: 'NAM', label: 'Cả năm học' }, ...b.weeks.map(w => ({ value: w.week_id, label: app.weekLabel(w) }))];
   const fWeek = h('select', {}, options(periods, { selected: cur?.semester ? 'HK' + cur.semester : 'NAM' }));
   const fRole = h('select', {}, options(ROLES));
-  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường' }));
+  const fCampus = h('select', {}, campusOptions(app));
   const fShow = h('select', {}, options([{ value: '', label: 'Tất cả' }, { value: 'on', label: 'Đã làm việc' }, { value: 'off', label: 'Chưa làm việc' },
     { value: 'up', label: 'Đề xuất lên sao (gợi ý cao hơn sao đã duyệt)' }]));
   const fName = h('input', { type: 'search', placeholder: 'Tên hoặc lớp, ví dụ: 6A1' });

@@ -1,4 +1,4 @@
-import { h, options, field, toast, loading, errorBox, table, download, blobToB64, b64ToBlob, fmtDateTime, devNote, fmtDate, lib } from '../ui.js';
+import { h, campusOptions, options, field, toast, loading, errorBox, table, download, blobToB64, b64ToBlob, fmtDateTime, devNote, fmtDate, lib } from '../ui.js';
 import { buildWeekWorkbook, whoLabel, namesEnabled, captionLines } from '../xlsx/report.js';
 import { annotateImage } from '../xlsx/collage.js';
 import { buildClassWorkbook } from '../xlsx/classreport.js';
@@ -8,7 +8,7 @@ import { decode } from '../image.js';
 export async function render(el, app, params) {
   const b = app.boot;
   const fWeek = h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w) + (w.status === 'LOCKED' ? ' 🔒 (chính thức)' : ' (tạm tính)'), selected: params.week_id || b.current_week?.week_id }));
-  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường', selected: params.campus_id }));
+  const fCampus = h('select', {}, campusOptions(app, { selected: params.campus_id }));
   const fGroup = h('select', {}, options(app.groups(), { empty: 'Tất cả nhóm (mỗi nhóm xếp thứ riêng)', selected: params.comp_group }));
   el.append(h('div', { class: 'filters' }, field('Nhóm thi đua', fGroup), field('Năm học', h('input', { type: 'text', value: b.year?.name || '', disabled: true })), field('Tuần', fWeek), field('Cơ sở', fCampus)));
   const logBox = h('div', { class: 'small', style: 'max-height:220px;overflow:auto' });

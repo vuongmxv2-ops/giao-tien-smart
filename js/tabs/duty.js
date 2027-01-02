@@ -1,4 +1,4 @@
-import { h, options, field, toast, loading, errorBox, table, badge, fmtDate, wdLabel, addDays, todayKey, askReason, modal, readSheetFile, mapColumns, fold, lib, download } from '../ui.js';
+import { h, campusOptions, options, field, toast, loading, errorBox, table, badge, fmtDate, wdLabel, addDays, todayKey, askReason, modal, readSheetFile, mapColumns, fold, lib, download } from '../ui.js';
 
 const TASKS = [{ value: 'TRUC_CONG', label: 'Trực cổng' }, { value: 'TRUY_BAI', label: 'Kiểm tra truy bài' }, { value: 'NE_NEP', label: 'Kiểm tra nề nếp' },
   // Trực màn hình: theo dõi camera các lớp giờ truy bài trên 1 màn hình, nhắc nhở qua loa
@@ -11,7 +11,7 @@ export async function render(el, app) {
   const sessions = b.settings.duty_sessions || [];
   const fMode = h('select', {}, options([{ value: 'week', label: 'Bảng trực tuần' }, { value: 'month', label: 'Bảng trực tháng' }, ...(app.can(['duty.view', 'duty.manage']) ? [{ value: 'stats', label: 'Thống kê số buổi trực' }] : [])]));
   const fRef = h('input', { type: 'date', value: todayKey() });
-  const fCampus = h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Tất cả cơ sở' }));
+  const fCampus = h('select', {}, campusOptions(app, { all: 'Tất cả cơ sở' }));
   el.append(h('div', { class: 'filters' }, field('Chế độ xem', fMode), field('Ngày tham chiếu', fRef), field('Cơ sở', fCampus)));
   let staff = [];
   if (manage) {

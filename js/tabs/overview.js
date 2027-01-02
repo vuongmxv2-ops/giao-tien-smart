@@ -1,4 +1,4 @@
-import { h, options, field, loading, errorBox, table, fmtDate, wdShort, toast } from '../ui.js';
+import { h, campusOptions, options, field, loading, errorBox, table, fmtDate, wdShort, toast } from '../ui.js';
 import { chart } from '../charts.js';
 
 /** TAB 1 – TỔNG QUAN */
@@ -8,7 +8,7 @@ export async function render(el, app) {
     range: h('select', {}, options([{ value: 'day', label: 'Hôm nay' }, { value: 'week', label: 'Tuần' }, { value: 'month', label: 'Tháng này' }, { value: 'semester', label: 'Học kỳ' }, { value: 'year', label: 'Năm học' }], { selected: 'week' })),
     week: h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w), selected: b.current_week?.week_id })),
     semester: h('select', {}, options([{ value: 1, label: 'Học kỳ I' }, { value: 2, label: 'Học kỳ II' }], { selected: b.current_week?.semester || 1 })),
-    campus: h('select', {}, options(b.campuses, { value: 'campus_id', label: 'name', empty: 'Toàn trường' })),
+    campus: h('select', {}, campusOptions(app)),
     grade: h('select', {}, options([6, 7, 8, 9].map(g => ({ value: g, label: 'Khối ' + g })), { empty: 'Tất cả khối' }))
   };
   const wf = field('Tuần', f.week), sf = field('Học kỳ', f.semester);
