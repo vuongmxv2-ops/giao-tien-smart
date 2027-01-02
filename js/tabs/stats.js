@@ -1,16 +1,17 @@
-import { h, campusOptions, options, field, toast, loading, errorBox, table, fmtDate, fmtDateTime, signed, modal, lib, download, devNote, fold } from '../ui.js';
+import { h, campusOptions, monthOptions, options, field, toast, loading, errorBox, table, fmtDate, fmtDateTime, signed, modal, lib, download, devNote, fold } from '../ui.js';
 import { chart } from '../charts.js';
 
 /** TAB 9 – THỐNG KÊ – BÁO CÁO AI */
 export async function render(el, app) {
   const b = app.boot;
-  const fRange = h('select', {}, options([{ value: 'week', label: 'Tuần' }, { value: 'month', label: 'Tháng này' }, { value: 'semester', label: 'Học kỳ' }, { value: 'year', label: 'Năm học' }]));
+  const fRange = h('select', {}, options([{ value: 'week', label: 'Tuần' }, { value: 'month', label: 'Tháng' }, { value: 'semester', label: 'Học kỳ' }, { value: 'year', label: 'Năm học' }]));
   const fWeek = h('select', {}, options(b.weeks, { value: 'week_id', label: w => app.weekLabel(w), selected: b.current_week?.week_id }));
+  const fMonth = h('select', {}, monthOptions(app));
   const fSem = h('select', {}, options([{ value: 1, label: 'Học kỳ I' }, { value: 2, label: 'Học kỳ II' }]));
   const fCampus = h('select', {}, campusOptions(app));
   const fGrade = h('select', {}, options([6, 7, 8, 9].map(g => ({ value: g, label: 'Khối ' + g })), { empty: 'Tất cả khối' }));
-  const wF = field('Tuần', fWeek), sF = field('Học kỳ', fSem);
-  el.append(h('div', { class: 'filters' }, field('Khoảng', fRange), wF, sF, field('Cơ sở', fCampus), field('Khối', fGrade)));
+  const wF = field('Tuần', fWeek), mF = field('Tháng', fMonth), sF = field('Học kỳ', fSem);
+  el.append(h('div', { class: 'filters' }, field('Khoảng', fRange), wF, mF, sF, field('Cơ sở', fCampus), field('Khối', fGrade)));
 
   // Nhận xét tuần
   const mode = h('select', {}, options([{ value: 'RULES', label: 'Theo quy tắc từ dữ liệu đã duyệt (đang hoạt động)' }, { value: 'AI', label: 'AI viết nhận xét – Đang phát triển' }]));
@@ -20,8 +21,8 @@ export async function render(el, app) {
     h('div', { class: 'small muted' }, 'Giai đoạn 1 tạo nhận xét theo quy tắc, chỉ dùng số liệu đã duyệt, xưng hô "các bạn", không gửi dữ liệu ra ngoài và không đưa ra kết luận kỷ luật.'), out));
 
   const body = h('div'); el.append(body);
-  const sync = () => { wF.hidden = fRange.value !== 'week'; sF.hidden = fRange.value !== 'semester'; };
-  [fRange, fWeek, fSem, fCampus, fGrade].forEach(x => x.addEventListener('change', () => { sync(); load(); }));
+  const sync = () => { wF.hidden = fRange.value !== 'week'; mF.hidden = fRange.value !== 'month'; sF.hidden = fRange.value !== 'semester'; };
+  [fRange, fWeek, fMonth, fSem, fCampus, fGrade].forEach(x => x.addEventListener('change', () => { sync(); load(); }));
   sync();
 
   async function comment() {
@@ -45,7 +46,7 @@ export async function render(el, app) {
     const my = ++seq;
     loading(body);
     try {
-      const d = await app.call('stats.get', { range: fRange.value, week_id: fWeek.value, semester: fSem.value, campus_id: fCampus.value, grade: fGrade.value });
+      const d = await app.call('stats.get', { range: fRange.value, date: fRange.value === 'month' ? fMonth.value + '-01' : '', week_id: fWeek.value, semester: fSem.value, campus_id: fCampus.value, grade: fGrade.value });
       if (my !== seq) return; // đã đổi bộ lọc trong lúc chờ
       body.replaceChildren();
       body.append(h('div', { class: 'small muted', style: 'margin-bottom:8px' }, `Từ ${fmtDate(d.range.from)} đến ${fmtDate(d.range.to)} · ${d.total} bản ghi đã duyệt.`));

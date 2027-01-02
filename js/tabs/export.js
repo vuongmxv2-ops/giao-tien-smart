@@ -1,4 +1,4 @@
-import { h, campusOptions, options, field, toast, loading, errorBox, table, download, blobToB64, b64ToBlob, fmtDateTime, devNote, fmtDate, lib } from '../ui.js';
+import { h, campusOptions, monthOptions, monthRange, options, field, toast, loading, errorBox, table, download, blobToB64, b64ToBlob, fmtDateTime, devNote, fmtDate, lib } from '../ui.js';
 import { buildWeekWorkbook, whoLabel, namesEnabled, captionLines } from '../xlsx/report.js';
 import { annotateImage } from '../xlsx/collage.js';
 import { buildClassWorkbook } from '../xlsx/classreport.js';
@@ -29,14 +29,17 @@ export async function render(el, app, params) {
   const fillClassSel = () => fClass.replaceChildren(...options(b.classes.filter(c => !fCampus.value || c.campus_id === fCampus.value)
     .filter(c => !fGroup.value || (c.comp_group || '') === fGroup.value), { value: 'class_id', label: 'name', empty: 'Tất cả lớp (mỗi lớp một tệp, gói .zip)' }));
   fillClassSel(); fCampus.addEventListener('change', fillClassSel); fGroup.addEventListener('change', fillClassSel);
-  const useWeek = () => { const w = b.weeks.find(x => x.week_id === fWeek.value); if (w) { fFrom.value = w.start_date; fTo.value = w.end_date; } };
-  const useMonth = () => { const t = b.today || new Date().toISOString().slice(0, 10), m = t.slice(0, 7); fFrom.value = m + '-01'; fTo.value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10); };
+  const useWeek = () => { const w = b.weeks.find(x => x.week_id === fWeek.value); if (w) { fFrom.value = w.start_date; fTo.value = w.end_date; fMonth.value = ''; } };
+  const fMonth = h('select', { 'aria-label': 'Chọn tháng', style: 'width:auto' }, monthOptions(app, { empty: 'Chọn tháng…' }));
+  fMonth.addEventListener('change', () => { if (!fMonth.value) return; const r = monthRange(fMonth.value); fFrom.value = r.from; fTo.value = r.to; });
+  // Ngày được đổi bằng cách khác thì ô tháng không còn đúng nữa
+  [fFrom, fTo].forEach(x => x.addEventListener('change', () => { fMonth.value = ''; }));
   fWeek.addEventListener('change', useWeek);
   const gvcnResult = h('div');
   const btnGvcn = h('button', { class: 'btn btn-hero', style: 'min-height:60px;font-size:16px;background:linear-gradient(135deg,#4338ca,#6366f1)', onclick: runGvcn }, '👩‍🏫 XUẤT THỐNG KÊ THEO LỚP GỬI GVCN');
   el.append(h('div', { class: 'card' }, h('h2', {}, 'Thống kê tuyên dương – vi phạm theo lớp (gửi GVCN)'),
     h('div', { class: 'grid c3' }, field('Từ ngày', fFrom), field('Đến ngày', fTo), field('Lớp', fClass)),
-    h('div', { class: 'actions', style: 'margin:-2px 0 10px' }, h('button', { class: 'btn sm', type: 'button', onclick: useWeek }, 'Theo tuần đang chọn'), h('button', { class: 'btn sm', type: 'button', onclick: useMonth }, 'Tháng này')),
+    h('div', { class: 'actions', style: 'margin:-2px 0 10px' }, h('button', { class: 'btn sm', type: 'button', onclick: useWeek }, 'Theo tuần đang chọn'), fMonth),
     btnGvcn,
     h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Các bản ghi ĐÃ DUYỆT trong khoảng ngày. Cột: STT, Lớp, Họ và tên, Tuyên dương, Điểm cộng, Ngày tuyên dương, Vi phạm, Điểm trừ, Ngày vi phạm, Người ghi nhận (chỉ ghi chức danh), Ghi chú, Tổng điểm cộng trừ, Xếp thứ; có dòng tổng và phần ký ghi tên GVCN, Tổng phụ trách Đội. Xếp thứ lấy theo các tuần thi đua kết thúc trong khoảng ngày. Lỗi tập thể ghi "(Tập thể lớp)". Chọn một lớp → một tệp Excel; chọn tất cả → gói .zip mỗi lớp một tệp, kèm tệp 00_TONG_HOP có các trang tổng hợp thi đua (trụ sở chính, phân hiệu, tất cả các lớp) ở đầu.'),
     gvcnResult));

@@ -1,4 +1,4 @@
-import { h, campusOptions, options, field, toast, loading, errorBox, table, badge, fmtDate, wdLabel, addDays, todayKey, askReason, modal, readSheetFile, mapColumns, fold, lib, download } from '../ui.js';
+import { h, campusOptions, monthOptions, monthRange, options, field, toast, loading, errorBox, table, badge, fmtDate, wdLabel, addDays, todayKey, askReason, modal, readSheetFile, mapColumns, fold, lib, download } from '../ui.js';
 
 const TASKS = [{ value: 'TRUC_CONG', label: 'Trực cổng' }, { value: 'TRUY_BAI', label: 'Kiểm tra truy bài' }, { value: 'NE_NEP', label: 'Kiểm tra nề nếp' },
   // Trực màn hình: theo dõi camera các lớp giờ truy bài trên 1 màn hình, nhắc nhở qua loa
@@ -11,8 +11,12 @@ export async function render(el, app) {
   const sessions = b.settings.duty_sessions || [];
   const fMode = h('select', {}, options([{ value: 'week', label: 'Bảng trực tuần' }, { value: 'month', label: 'Bảng trực tháng' }, ...(app.can(['duty.view', 'duty.manage']) ? [{ value: 'stats', label: 'Thống kê số buổi trực' }] : [])]));
   const fRef = h('input', { type: 'date', value: todayKey() });
+  const fMonth = h('select', {}, monthOptions(app, { future: true }));
   const fCampus = h('select', {}, campusOptions(app, { all: 'Tất cả cơ sở' }));
-  el.append(h('div', { class: 'filters' }, field('Chế độ xem', fMode), field('Ngày tham chiếu', fRef), field('Cơ sở', fCampus)));
+  const rF = field('Ngày tham chiếu', fRef), mF = field('Tháng', fMonth);
+  const sync = () => { mF.hidden = fMode.value !== 'month'; rF.hidden = !mF.hidden; };
+  sync(); fMode.addEventListener('change', sync);
+  el.append(h('div', { class: 'filters' }, field('Chế độ xem', fMode), rF, mF, field('Cơ sở', fCampus)));
   let staff = [];
   if (manage) {
     try { staff = await app.call('admin.staff', { roles: ['RED_STAR', 'YOUTH_COMMAND'] }); } catch { staff = []; }
@@ -24,11 +28,11 @@ export async function render(el, app) {
       h('button', { class: 'btn ghost', onclick: downloadTemplate }, '📄 Tải mẫu Excel'), inp));
   }
   const body = h('div'); el.append(body);
-  [fMode, fRef, fCampus].forEach(x => x.addEventListener('change', load));
+  [fMode, fRef, fMonth, fCampus].forEach(x => x.addEventListener('change', load));
 
   function period() {
     const ref = fRef.value || todayKey();
-    if (fMode.value === 'month') { const m = ref.substr(0, 7); const end = addDays(addDays(m + '-01', 32).substr(0, 7) + '-01', -1); return { from: m + '-01', to: end }; }
+    if (fMode.value === 'month') return monthRange(fMonth.value || ref.slice(0, 7));
     const p = ref.split('-'), wd = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay();
     const mon = addDays(ref, -((wd + 6) % 7));
     return { from: mon, to: addDays(mon, 6) };
@@ -205,7 +209,7 @@ export async function render(el, app) {
           }
           toast(`✔ Đã nhập ${done} buổi trực`, 'ok', 5000);
         } catch (e) { toast(`Đã nhập ${done}/${good.length} buổi. Dừng do lỗi: ${e.message}`, 'err', 9000); }
-        if (good[0]) { fRef.value = good[0].duty_date; }
+        if (good[0]) { fRef.value = good[0].duty_date; fMonth.value = good[0].duty_date.slice(0, 7); }
         load();
       } }] });
   }
